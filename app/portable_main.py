@@ -36,10 +36,20 @@ def main():
   return 0 if args[0]=='--daily' and code in (9,10) else code
  from PySide6.QtWidgets import QApplication,QMessageBox
  from PySide6.QtGui import QFontDatabase
+ preset='dark' if '--night' in args else 'light' if '--day' in args else None
+ if sys.platform=='win32':
+  import ctypes
+  identity='Yuejian.News.Desktop.'+preset if preset else 'Yuejian.News.Desktop'
+  ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(identity)
  app=QApplication(sys.argv);app.setStyle('Fusion')
+ app.setApplicationName('TsukiDailyNews')
+ if preset:
+  import taste_ui
+  app.setProperty('tastePreset',preset)
+  app.setStyleSheet(taste_ui.theme(preset=='light'))
  from PySide6.QtGui import QIcon
  app.setWindowIcon(QIcon(str(rt.APP/'daily.ico')))
- for f in ('msyh.ttc','msyhbd.ttc','segoeui.ttf','seguisb.ttf'):
+ for f in ('msyh.ttc','msyhbd.ttc','segoeui.ttf','seguisb.ttf','times.ttf','timesbd.ttf','simsun.ttc','NotoSerifSC-VF.ttf'):
   QFontDatabase.addApplicationFont(str(Path(os.environ['WINDIR'])/'Fonts'/f))
  if '--wizard-test' in args and os.environ.get('QT_QPA_PLATFORM')=='offscreen' and not rt.store.settings_path().exists():
   from preferences import Preferences
@@ -74,7 +84,7 @@ if __name__=='__main__':
  try:sys.exit(main())
  except Exception as e:
   traceback.print_exc()
-  if len(sys.argv)==1:
+  if len(sys.argv)==1 or sys.argv[1] in ('--day','--night'):
    import ctypes
    ctypes.windll.user32.MessageBoxW(None,'请检查目录权限或 data/events.log\n'+str(e)[:260],'月见 · 启动异常',16)
   sys.exit(1)

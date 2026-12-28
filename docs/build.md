@@ -46,4 +46,4 @@ python313.zip
 
 ## 可选安装包
 
-在 **全新、未运行过** 的默认便携版目录上，用 [Inno Setup 6](https://jrsoftware.org/isinfo.php) 编译 `packaging\installer.iss`。安装脚本以 `dist\TsukiDailyNews\` 为输入，输出 `dist\TsukiDailyNews-4.4.0-Setup.exe`。分发前请核查[第三方材料](../THIRD_PARTY_NOTICES.md)，避免包含个人配置、日志、媒体、密钥或无权分发的组件。
+在 **全新、未运行过** 的默认便携版目录上，用 [Inno Setup 6](https://jrsoftware.org/isinfo.php) 编译 `packaging\installer.iss`。安装脚本以 `dist\TsukiDailyNews\` 为输入，输出 `dist\TsukiDailyNews-4.5.0-Setup.exe`。分发前请核查[第三方材料](../THIRD_PARTY_NOTICES.md)，避免包含个人配置、日志、媒体、密钥或无权分发的组件。

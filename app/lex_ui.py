@@ -7,45 +7,36 @@ from PySide6.QtGui import QShortcut,QKeySequence,QColor,QFont
 from PySide6.QtWidgets import (QDialog,QWidget,QVBoxLayout,QHBoxLayout,QLabel,QLineEdit,
     QListWidget,QListWidgetItem,QTextBrowser,QPushButton,QStyledItemDelegate,QStyle)
 import lexicon,lex_search
+import taste_ui as paper
 
 _pool=ThreadPoolExecutor(2)
 _HISTORY='lexicon/recent'
-STYLE="""
-QWidget#dictionary,QWidget#contextCard {background:#11131e}
-QLabel#lookupTitle {color:#f3f1fa;font-size:19px;font-weight:600}
-QLabel#caption {color:#a5abc4;font-size:12px}
-QLabel#tag {color:#89dfd4;font-size:12px}
-QListWidget#results,QTextBrowser#definition {background:#1b1e2d; border:0; border-radius:12px; outline:none}
-QLineEdit#query,QLineEdit#meaning {background:#1c2030;color:#f1eff8;border:1px solid #373d54;border-radius:9px;padding:9px 12px;font-size:15px;selection-background-color:#4b4569}
-QLineEdit#query:focus,QLineEdit#meaning:focus {border-color:#9588cc;}
-QPushButton{padding:7px 12px;border-radius:8px}
-QPushButton#soft {background:#242839;border:0;color:#d5d5e8}
-QPushButton#soft:hover {background:#343947}
-QPushButton#soft:disabled{color:#74798d}
-QPushButton#action {background:#ffdda0;color:#231d2c;font-weight:600;border:0;padding:9px 15px}
-QPushButton#action:disabled {background:#474352;color:#a7a5b9}
-QPushButton#action:hover {background:#ffebc8}
-QComboBox#term {font:600 20px 'Segoe UI';border:1px solid #373d54;background:#1b1e2d;padding:6px 12px}
-"""
-_DAY={
- '#11131e':'#f5f4f9','#f3f1fa':'#27213b','#a5abc4':'#625b77','#89dfd4':'#066455',
- '#1b1e2d':'#ffffff','#1c2030':'#ffffff','#f1eff8':'#30263b','#373d54':'#cbc4dd',
- '#242839':'#e8e3f2','#d5d5e8':'#413859','#343947':'#ddd4ee','#74798d':'#726c7c',
- '#faf7ef':'#2c2346','#85ded0':'#09665a','#b2a4ee':'#675294','#85e5d6':'#007763',
- '#c1c3d5':'#514e64','#37334f':'#e2dcf5','#282d42':'#f0eefa','#ffe1ab':'#4e347c',
- '#efedf5':'#282638','#b1b4ca':'#635c77'
+_ROLES={
+    'paper': ('#11131e','#231d2c'),
+    'ink': ('#f3f1fa','#f1eff8','#faf7ef','#efedf5','#ffdda0','#d5d5e8'),
+    'dim': ('#a5abc4','#c1c3d5','#b1b4ca'),
+    'red': ('#89dfd4','#b2a4ee','#85ded0','#85e5d6','#ffe1ab'),
+    'soft': ('#1b1e2d','#242839','#282d42'),
+    'field': ('#1c2030',),
+    'line': ('#373d54',),
+    'tint': ('#37334f','#343947'),
 }
+_COLORS={value:key for key,values in _ROLES.items() for value in values}
+
 def themed(value):
-    from PySide6.QtWidgets import QApplication
-    app=QApplication.instance()
-    if not (app and app.property('moonLight')):return value
-    return re.sub(r'#[a-f0-9]{6}',lambda m:_DAY.get(m[0],m[0]),value)
+    colors=paper.palette()
+    return re.sub(r'#[a-f0-9]{6}',lambda m:colors.get(_COLORS.get(m[0]),m[0]),value)
+
 def panel_style():
-    return themed(STYLE)+'''
-    QLabel#caption,QLabel#tag,QLabel#lookupTitle {background:transparent}
-    QTextBrowser#definition,QComboBox#term {color:'''+themed('#f1eff8')+'''}
-    QLineEdit#query,QLineEdit#meaning {selection-color:white}
-    '''
+    return """
+    QLabel#caption, QLabel#tag {font-size:13px;color:%(dim)s}
+    QLabel#tag {color:%(red)s}
+    QListWidget#results {border:0;border-top:1px solid %(ink)s}
+    QTextBrowser#definition {background:%(field)s;border:0;border-top:1px solid %(ink)s}
+    QLineEdit#query {padding:10px 12px;font-size:16px}
+    QPushButton#soft {background:%(soft)s;border:1px solid transparent}
+    QPushButton#soft:hover {background:%(tint)s;color:%(red)s}
+    """ % paper.palette()
 
 def recent(d):
     try:items=json.loads(d.conf.value(_HISTORY,'[]'))
@@ -72,14 +63,14 @@ def entry_html(term,r,compact=False):
     esc=html.escape
     blocks=[]
     if not compact:
-        blocks.append('<div style="color:#faf7ef;font-size:26px;font-weight:600">'+esc(term)+'</div>')
+        blocks.append('<div style="color:#faf7ef;font: bold 32px Times New Roman">'+esc(term)+'</div>')
         meta=[r['ipa'],r['level'],r['origin']]
         if term.lower()!=r['lemma']:meta.insert(0,'原形 '+r['lemma'])
         blocks.append('<p style="color:#85ded0;font-size:13px">'+esc('　·　'.join(x for x in meta if x))+'</p>')
         if r['tags']:blocks.append('<div style="color:#a5abc4;font-size:12px">收录词表　'+esc(r['tags'])+'</div>')
     for title,txt in [('中文释义',r['zh']),('英文释义',r['en'])]:
         if not txt:continue
-        if not compact:blocks.append('<p style="margin-top:19px;color:#ffdda0;font-size:13px;font-weight:600">'+title+'</p>')
+        if not compact:blocks.append('<p style="margin-top:19px;color:#ffe1ab;font-size:14px;font-weight:600">'+title+'</p>')
         for t in dict.fromkeys(t.strip() for t in txt.splitlines() if t.strip()):
             t=esc(t)
             t=re.sub(r'^(?:\[([^\]]{1,10})\]|([a-z]{1,5}\.))\s*',r'<span style="color:#b2a4ee">\1\2</span>　',t)
@@ -99,9 +90,10 @@ class Rows(QStyledItemDelegate):
         selected=bool(opt.state & QStyle.State_Selected)
         p.setPen(Qt.NoPen)
         if selected or opt.state & QStyle.State_MouseOver:
-            p.setBrush(QColor(themed('#37334f' if selected else '#282d42')));p.drawRoundedRect(r,8,8)
-        for txt,dy,px,c in [(index.data(),6,15,'#ffe1ab' if selected else '#efedf5'),(index.data(Qt.UserRole),30,12,'#b1b4ca')]:
-            f=QFont('Microsoft YaHei UI');f.setPixelSize(px);p.setFont(f);p.setPen(QColor(themed(c)))
+            p.setBrush(QColor(themed('#37334f' if selected else '#282d42')));p.drawRect(r)
+        p.fillRect(r.left(),r.bottom(),r.width(),1,paper.color('line'))
+        for txt,dy,px,c in [(index.data(),5,19,'#ffe1ab' if selected else '#efedf5'),(index.data(Qt.UserRole),30,12,'#b1b4ca')]:
+            f=paper.face(px,px>14,paper.ROMAN if px>14 else paper.SANS);p.setFont(f);p.setPen(QColor(themed(c)))
             p.drawText(QRect(r.x()+12,r.y()+dy,r.width()-24,22),Qt.AlignVCenter|Qt.AlignLeft,p.fontMetrics().elidedText(txt or '',Qt.ElideRight,max(1,r.width()-24)))
         p.restore()
 

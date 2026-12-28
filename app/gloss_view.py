@@ -1,5 +1,6 @@
 """Inline English/Chinese interlinear layout shared by both caption surfaces."""
 import json,re
+import taste_ui as paper
 from functools import lru_cache
 from PySide6.QtWidgets import QLabel,QSizePolicy
 from PySide6.QtGui import QFont,QFontMetrics,QPainter,QColor
@@ -64,16 +65,16 @@ class Gloss(QLabel):
  def __init__(self):
   super().__init__();self.setObjectName('en');self.setTextFormat(Qt.PlainText)
   self.regions={False:[],True:[]};self.notes={False:{},True:{}};self.handler=None;self.pressed=None;self.setMouseTracking(True)
-  self.full='';self.hints=[];self.style={};self.key=None
+  self.hovered=None;self.full='';self.hints=[];self.style={};self.key=None
   self.setSizePolicy(QSizePolicy.Expanding,QSizePolicy.Preferred)
  def present(self,full,visible,hints,style):
   changed=(full!=self.full or hints!=self.hints or self.style!=style)
   self.full=full;self.hints=hints;self.style=style.copy()
   if changed or self.text()!=visible:self.regions={False:[],True:[]}
   if self.text()!=visible:self.setText(visible)
-  if changed:self.key=None;self.updateGeometry();self.update()
- def layout_for(self,width,limit=148):
-  width=max(1,width);key=(width,limit)
+  if changed:self.hovered=None;self.key=None;self.updateGeometry();self.update()
+ def layout_for(self,width,limit=148,reveal=None):
+  width=max(1,width);key=(width,limit,reveal)
   if self.key==key:return self.cached
   words=self.full.split();hints=self.hints if self.style.get('gloss_enabled',True) else []
   groups=list(chunks(words,selected(words,hints,self.style),self.style.get('gloss_level','四级')))
@@ -84,11 +85,15 @@ class Gloss(QLabel):
    self.tones[i]=role
    previous=role=='phrase'
   for px in range(self.style.get('en_px',22),8,-1):
-   eng=font('Segoe UI',px);small=font('Microsoft YaHei UI',max(9,min(24,round(px*.65))))
+   eng=paper.face(px);small=font('Microsoft YaHei UI',max(9,min(22,round(px*.51))))
    em=QFontMetrics(eng);sm=QFontMetrics(small);gap=max(4,em.horizontalAdvance(' '))
    rows=[];line=[];size=0
    for i,j,zh in groups:
-    phrase=' '.join(words[i:j]);w=max(em.horizontalAdvance(phrase),sm.horizontalAdvance(zh)+4)
+    if reveal is not None:
+     if i>=reveal:break
+     if j>reveal:zh=''
+    phrase=' '.join(words[i:j if reveal is None else min(j,reveal)])
+    w=max(em.horizontalAdvance(phrase),sm.horizontalAdvance(zh)+4)
     if line and size+gap+w>width:
      rows.append((line,size));line=[];size=0
     if line:size+=gap
@@ -124,16 +129,23 @@ class Gloss(QLabel):
  def mousePressEvent(self,e):
   if e.button()==Qt.LeftButton:self.pressed=self.hit(e.position());self.down=e.position()
  def mouseMoveEvent(self,e):
-  self.setCursor(Qt.PointingHandCursor if self.hit(e.position()) else Qt.ArrowCursor)
+  hit=self.hit(e.position());idx=hit['index'] if hit else None
+  if self.hovered!=idx:self.hovered=idx;self.update()
+  self.setCursor(Qt.PointingHandCursor if hit else Qt.ArrowCursor)
   if self.pressed and (e.position()-self.down).manhattanLength()>8:self.pressed=None
+ def leaveEvent(self,event):
+  self.hovered=None;self.update();super().leaveEvent(event)
  def mouseReleaseEvent(self,e):
   hit=self.pressed;self.pressed=None
   if e.button()==Qt.LeftButton and hit and self.handler and (e.position()-self.down).manhattanLength()<=8:self.handler(hit)
  def paint(self,p,bounds,outline,overlay=False):
   regions=[];self.regions[overlay]=regions
   notes={};self.notes[overlay]=notes
-  h,rows,words,eng,small=self.layout_for(bounds.width(),bounds.height())
-  visible=len(self.text().split());p.save()
+  visible=len(self.text().split())
+  reveal=visible if self.style.get('progressive',1) else None
+  h,rows,words,eng,small=self.layout_for(bounds.width(),bounds.height(),reveal)
+  overlay_ink=overlay or self.style.get('placement',0)!=0
+  p.save()
   p.translate(bounds.x(),bounds.y());p.scale(min(1,bounds.width()/max([1]+[r[1] for r in rows])),min(1,bounds.height()/max(1,h)))
   width=max([bounds.width()]+[r[1] for r in rows])
   def draw(rect,text,f,color):
@@ -144,21 +156,33 @@ class Gloss(QLabel):
    p.setPen(QColor(color));p.drawText(rect,flags,text)
   if self.style.get("progressive",1) and len(rows)>1:
    rows=window(rows,visible,h)
+  if rows and not overlay:
+   # Centre the currently revealed words and keep their hit rectangles in sync.
+   rows=[r for r in rows if r[0][0][2]<visible]
+   h=sum(r[3]+QFontMetrics(eng).height()+2 for r in rows)
+  cursor=0
   for line,n,y,top in rows:
+   if not overlay:
+    y=cursor;cursor+=top+QFontMetrics(eng).height()+2
    y+=max(0,(bounds.height()-h)//2)
    for x,w,i,j,zh in line:
     if visible<=i:continue
     x+=(width-n)//2
-    from sentence_view import DEFAULTS
-    role=self.tones[i];ink=self.style.get(role+'_color',DEFAULTS[role+'_color'])
+    role=self.tones[i];ink=paper.caption_ink(self.style,role+'_color',overlay_ink)
     if zh and visible>=j:
      notes[i]=(j,zh)
-     rect=QRect(x,y,w,top);draw(rect,zh,small,self.style.get(role+'_note',DEFAULTS[role+'_note']))
+     rect=QRect(x,y,w,top);draw(rect,zh,small,paper.caption_ink(self.style,role+'_note',overlay_ink))
      regions.append((p.worldTransform().mapRect(rect).intersected(bounds),i,True))
     text=' '.join(words[i:min(j,visible)])
     if visible<j:
-     fm=QFontMetrics(eng);x+=(w-fm.horizontalAdvance(' '.join(words[i:j])))//2;w=fm.horizontalAdvance(text)
+     fm=QFontMetrics(eng);w=fm.horizontalAdvance(text)
     fm=QFontMetrics(eng)
+    active=self.hovered is not None and i<=self.hovered<j
+    if not overlay_ink and (active or zh and visible>=j):
+     ww=fm.horizontalAdvance(text);xx=x+(w-ww)//2
+     if active or (role in ('word','phrase') and visible>=j):
+      p.fillRect(xx-1,y+top+1,ww+2,fm.height(),paper.color('tint'))
+     p.fillRect(xx,y+top+fm.height(),ww,1,paper.color('accent'))
     draw(QRect(x,y+top,w,fm.height()+1),text,eng,ink)
     left=x+(w-fm.horizontalAdvance(text))//2
     for k in range(i,min(j,visible)):
@@ -217,10 +241,10 @@ class Translation(QLabel):
   if not self.text():return
   p=QPainter(self)
   try:
-   p.setPen(QColor(self.ink))
+   p.setPen(QColor(paper.caption_ink({'zh_color':self.ink},'zh_color')))
    flags=Qt.AlignCenter|Qt.TextWordWrap|Qt.TextWrapAnywhere
    for px in range(self.px,8,-1):
-    f=font('Microsoft YaHei UI',px)
+    f=paper.face(px,False,paper.SANS)
     extent=QFontMetrics(f).boundingRect(QRect(0,0,self.width(),10000),flags,self.text())
     if extent.height()<=self.height() and extent.width()<=self.width():break
    scale=min(1,self.height()/max(1,extent.height()),self.width()/max(1,extent.width()))
@@ -233,12 +257,13 @@ def reserve(d,mode):
  style=d.style_values
  px=style['en_px'];d.zh.px=style['zh_px'];d.zh.ink=style['zh_color']
  def line(face,size):return QFontMetrics(font(face,size)).height()+2
- english=line('Segoe UI',px)
- if style['gloss_enabled']:english+=line('Microsoft YaHei UI',max(9,min(24,round(px*.65))))
- a=min(158,2*english);b=min(90,2*line('Microsoft YaHei UI',d.zh.px))
+ english=QFontMetrics(paper.face(px)).height()+2
+ if style['gloss_enabled']:english+=line('Microsoft YaHei UI',max(9,min(24,round(px*.51))))
+ a=min(135,english+max(6,px//2));b=min(75,line('Microsoft YaHei UI',d.zh.px)+9)
  for widget,height in ((d.en,a),(d.zh,b)):
   widget.setFixedHeight(height)
   widget.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Fixed)
  d.sub.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Fixed)
- d.sub.setFixedHeight(20+(a if mode in (0,1) else 0)+(b if mode in (0,2) else 0)+(4 if mode==0 else 0))
+ d.sub.layout().setContentsMargins(4,4,4,4)
+ d.sub.setFixedHeight(8+(a if mode in (0,1) else 0)+(b if mode in (0,2) else 0)+(4 if mode==0 else 0))
  d.zh.update()

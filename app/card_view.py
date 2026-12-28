@@ -6,6 +6,7 @@ from PySide6.QtGui import QPainter, QPainterPath, QColor, QPen, QPixmap, QIcon, 
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QComboBox,
     QPushButton, QTextBrowser, QScrollArea, QSizePolicy, QStackedWidget, QFrame, QApplication)
 import lex_ui,card_senses
+import taste_ui as paper
 
 STYLE="""
 QWidget#contextCard, QWidget#paper, QScrollArea#reading, QScrollArea#reading > QWidget > QWidget {background:#11131e;border:0}
@@ -21,26 +22,26 @@ QWidget#contextCard QPushButton#ask {background:#242839;color:#d5d5e8;padding:9p
 QWidget#contextCard QPushButton#ask:hover {background:#343947}
 QWidget#contextCard QPushButton#action {font-size:14px;padding:10px 17px}
 QWidget#contextCard QLabel#meta {font:15px 'Segoe UI';color:#b1b4ca}
-QWidget#contextCard QLabel#level {color:#b2a4ee;background:#37334f;border-radius:5px;font-size:12px;padding:2px 7px}
+QWidget#contextCard QLabel#level {color:#b2a4ee;background:#37334f;border-radius:3px;font-size:12px;padding:2px 7px}
 QWidget#contextCard QLabel#part {font:600 14px 'Segoe UI';color:#b2a4ee}
 QWidget#contextCard QLabel#count {font:13px 'Segoe UI';color:#b1b4ca}
-QWidget#contextCard QPushButton#step {border-radius:7px;padding:0px;background:#1b1e2d}
+QWidget#contextCard QPushButton#step {border-radius:3px;padding:0px;background:#1b1e2d}
 QWidget#contextCard QPushButton#step:hover {background:#37334f}
 QWidget#contextCard QPushButton#step:disabled {background:transparent}
 QWidget#contextCard QLabel#source {font:600 13px 'Segoe UI';color:#b1b4ca}
-QWidget#contextCard QLabel#definition {font:18px 'Segoe UI';color:#f3f1fa}
+QWidget#contextCard QLabel#definition {font:20px 'Times New Roman';color:#f3f1fa}
 QWidget#contextCard QLabel#translation {color:#c1c3d5;font-size:14px}
 QWidget#contextCard QLabel#status {color:#b1b4ca;font-size:12px}
-QWidget#contextCard QWidget#quote {background:#1b1e2d;border-radius:12px}
-QWidget#contextCard QTextBrowser#original {font:16px 'Segoe UI';border:0;background:transparent;color:#efedf5;padding:0}
-QWidget#contextCard QWidget#translationBox {background:#1b1e2d;border:1px solid #373d54;border-radius:11px}
-QWidget#contextCard QPushButton#disclose {background:transparent;border-radius:10px;padding:0}
+QWidget#contextCard QWidget#quote {background:#1b1e2d;border-left:2px solid #b2a4ee}
+QWidget#contextCard QTextBrowser#original {font:18px 'Times New Roman';border:0;background:transparent;color:#efedf5;padding:0}
+QWidget#contextCard QWidget#translationBox {background:#1b1e2d;border:1px solid #373d54;border-radius:3px}
+QWidget#contextCard QPushButton#disclose {background:transparent;border-radius:3px;padding:0}
 QWidget#contextCard QPushButton#disclose:hover {background:#282d42}
 QWidget#contextCard QLabel#discloseTitle {font-size:14px;font-weight:600;color:#efedf5}
 QWidget#contextCard QLabel#state {font-size:12px;color:#b1b4ca}
-QWidget#contextCard QLineEdit#meaning {background:#11131e;border:1px solid #373d54;border-radius:7px;padding:7px 10px;font-size:15px}
+QWidget#contextCard QLineEdit#meaning {background:#11131e;border:1px solid #373d54;border-radius:3px;padding:7px 10px;font-size:15px}
 QWidget#contextCard QLineEdit#meaning:focus {border-color:#b2a4ee}
-QWidget#contextCard QComboBox#term {background:transparent;color:#faf7ef;border:0;padding:0;font:600 33px 'Segoe UI'}
+QWidget#contextCard QComboBox#term {background:transparent;color:#faf7ef;border:0;padding:0;font:bold 37px 'Times New Roman'}
 QWidget#contextCard QComboBox#term QAbstractItemView {background:#1b1e2d;color:#f1eff8;font:16px 'Segoe UI';selection-background-color:#37334f;selection-color:#f3f1fa;padding:5px;outline:none}
 QWidget#contextCard QFrame#divider {background:#373d54;border:0}
 QWidget#contextCard QScrollBar:vertical {background:transparent;width:6px}
@@ -108,10 +109,10 @@ class Term(QComboBox):
         p=QPainter(self)
         multi=self.count()>1
         width=self.width()-(30 if multi else 0)
-        f=self.font()
+        f=paper.face(37,True)
         while f.pixelSize()>20 and QFontMetrics(f).horizontalAdvance(self.currentText())>width:
             f.setPixelSize(f.pixelSize()-1)
-        f.setWeight(f.Weight.DemiBold);fm=QFontMetrics(f);p.setFont(f)
+        f.setWeight(f.Weight.Bold);fm=QFontMetrics(f);p.setFont(f)
         name=fm.elidedText(self.currentText(),Qt.ElideRight,width)
         p.setPen(QColor(lex_ui.themed('#faf7ef' if self.isEnabled() else '#a5abc4')))
         p.drawText(0,0,width,self.height(),Qt.AlignVCenter|Qt.AlignLeft|Qt.TextSingleLine,name)

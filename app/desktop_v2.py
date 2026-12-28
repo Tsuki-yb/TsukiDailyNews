@@ -1,4 +1,5 @@
 import workspace_ui as ui
+import taste_ui as paper
 import library_ui,math,transcript_ui
 import gloss_view,sentence_view,watch_ui,word_card
 from lesson_panel import LessonPanel
@@ -94,29 +95,42 @@ class Canvas(QWidget):
   if getattr(desk,'compact',False):desk.mini()
   elif hasattr(desk,'full'):desk.full()
  def paintEvent(self,event):
-  self.caption=QRect();p=QPainter(self);p.fillRect(self.rect(),QColor('#080b0d'))
-  if not self.image.isNull():
-   rect=self.image.rect();rect.setSize(self.image.size().scaled(self.size(),Qt.KeepAspectRatio));rect.moveCenter(self.rect().center());p.setRenderHint(QPainter.SmoothPixmapTransform);p.drawImage(rect,self.image)
+  self.caption=QRect();p=QPainter(self);p.fillRect(self.rect(),paper.color('video'))
+  desk=self.window()
+  img=self.image
+  if img.isNull() and hasattr(desk,'previews') and desk.i>=0:
+   img=desk.previews.cache.get((desk.d,desk.v,False)) or img
+  if not img.isNull():
+   poster=self.image.isNull() and not self.overlay and not desk.compact and not desk.isFullScreen()
+   rect=img.rect();rect.setSize(img.size().scaled(self.size(),Qt.KeepAspectRatioByExpanding if poster else Qt.KeepAspectRatio))
+   rect.moveCenter(self.rect().center())
+   if poster and rect.height()>self.height():rect.moveTop(0)
+   p.setRenderHint(QPainter.SmoothPixmapTransform);p.drawImage(rect,img)
   else:
-   landscape(p,self.width(),self.height());p.setPen(QColor('#f4e6d7'));p.drawText(self.rect(),Qt.AlignCenter,getattr(self,'hint','选择报道开始收听'))
+   if getattr(self,'intro','') and not self.overlay and self.width()>380:
+    paper.draw_intro(p,self.rect(),self.intro,self.hint)
+   else:
+    landscape(p,self.width(),self.height());p.setPen(paper.color('dim'));p.drawText(self.rect(),Qt.AlignCenter,getattr(self,'hint','选择报道开始收听'))
   if getattr(self,'overlay',None):
    d=self.overlay;d.en.regions[True]=[];style=d.style_values;mode=d.mode.currentIndex()
-   bounds=rect if not self.image.isNull() else self.rect()
+   bounds=rect if not img.isNull() else self.rect()
    width=max(40,bounds.width()-52);lines=[]
-   for w,key,color in [(d.en,'en_px','#fffdf2'),(d.zh,'zh_px',style['zh_color'])]:
+   for w,key,color in [(d.en,'en_px','#fffdf2'),(d.zh,'zh_px',paper.caption_ink(style,'zh_color',True))]:
     if not (w.full if w is d.en else getattr(w,'complete','')) or mode==3 or (w is d.en and mode==2) or (w is d.zh and mode==1):continue
     f=QFont('Segoe UI' if w is d.en else 'Microsoft YaHei UI');f.setPixelSize(style[key]);f.setWeight(QFont.DemiBold);p.setFont(f)
     flags=Qt.AlignHCenter|Qt.TextWordWrap
     height=p.fontMetrics().boundingRect(QRect(0,0,width,3000),flags,getattr(w,'complete',w.text())).height()
     if w is d.en:
-     height=w.layout_for(width,max(36,bounds.height()//2))[0]
+     visible=len(w.text().split()) if style.get('progressive',1) else None
+     height=w.layout_for(width,max(36,bounds.height()//2),visible)[0]
+     if not height:continue
      lines.append((None,f,height,color))
     else:lines.append((w.text(),f,height,color))
    if lines:
     h=sum(a[2]+5 for a in lines)+14;top=bounds.top();bottom=bounds.bottom()
     y={1:bottom-h-22,2:top+(bounds.height()-h)//2,3:top+18}[style['placement']]
     y=max(top,min(bottom-h,y+style['offset']))
-    p.setPen(Qt.NoPen);p.setBrush(QColor(6,8,16,style.get('alpha',190)));self.caption=QRect(bounds.left()+12,y,width+28,h);p.drawRoundedRect(self.caption,10,10);y+=8
+    p.setPen(Qt.NoPen);p.setBrush(QColor(19,18,16,style.get('alpha',190)));self.caption=QRect(bounds.left()+12,y,width+28,h);p.drawRoundedRect(self.caption,3,3);y+=8
     for text,f,height,color in lines:
      p.setFont(f);o=style.get('outline',1)
      if text is None:
@@ -188,52 +202,74 @@ def move_cache(folder,v,restore):
  with (trash/'moves.jsonl').open('a',encoding='utf8') as h:print(json.dumps([time.time(),v,'restore' if restore else 'remove']),file=h)
 class Desk(QMainWindow):
  def __init__(self):
-  super().__init__();self.resize(1340,860);self.setMinimumSize(1040,670);self.setWindowTitle('月见  ·  TsukiDailyNews 4.4');self.setWindowIcon(QIcon(str(rt.APP/'daily.ico')))
+  super().__init__();self.resize(1340,860);self.setMinimumSize(1040,670);self.setWindowTitle(paper.window_title());self.setWindowIcon(QIcon(str(rt.APP/'daily.ico')))
   self.conf=QSettings(str(W/('qt-test.ini' if TEST else 'desk.ini')),QSettings.IniFormat)
   self.d=OUT/'__empty__';self.folder=ROOT;self.items=[];self.rows=[];self.i=self.k=-1;self.v='';self.proc=None;self.loop=False;self.last=0;self.pending=0;self.sig=None
   self.audio=QAudioOutput(self);self.audio.setMuted(TEST);self.audio.setVolume(.7)
   self.mp=QMediaPlayer(self);self.mp.setAudioOutput(self.audio)
-  root,shell=box(False);shell.setSpacing(0);self.setCentralWidget(root)
+  root,shell=box();shell.setSpacing(0);self.setCentralWidget(root)
   l=ui.side_nav(self,shell);self.contentLayout=l;ui.header(self,l)
-  self.stack=QStackedWidget();l.addWidget(self.stack,1);split=QSplitter();self.stack.addWidget(split)
+  self.stack=QStackedWidget();l.addWidget(self.stack,1);split=self.split=paper.Columns();self.stack.addWidget(split)
   self.compact=False;self.listen_seconds=0;self.watchclock=QTimer(self);self.watchclock.timeout.connect(self.count_listening);self.watchclock.start(1000)
-  self.left,lv=box();split.addWidget(self.left)
+  self.left,lv=box();split.addWidget(self.left);lv.addWidget(self.head);meta=self.head.layout()
   self.title=watch_ui.Line('title');title_row,tr=box(False);self.title_row=title_row;title_row.setFixedHeight(40);lv.addWidget(title_row);tr.addWidget(self.title,1)
   self.folded=self.conf.value('watch/folded',False,type=bool)
-  self.cache_one=btn('缓存本条',self.cache_current,'primary');self.cache_one.setFixedHeight(35);self.cache_one.hide();tr.addWidget(self.cache_one)
-  self.brief=btn('新闻简介',lambda:__import__('briefing').show(self),'plain');tr.addWidget(self.brief)
-  self.fold=btn('展开侧栏' if self.folded else '收起侧栏',lambda:watch_ui.side(self),'plain');tr.addWidget(self.fold)
+  self.cache_one=btn('缓存本条',self.cache_current,'primary');self.cache_one.setFixedHeight(35);self.cache_one.hide();meta.addWidget(self.cache_one)
+  self.brief=btn('新闻简介',lambda:__import__('briefing').show(self),'plain');meta.addWidget(self.brief)
+  self.fold=btn('展开侧栏' if self.folded else '收起侧栏',lambda:watch_ui.side(self),'plain');meta.addWidget(self.fold)
   self.video=Canvas();self.video.setMinimumSize(450,220);self.mp.setVideoSink(self.video.sink);lv.addWidget(self.video,1)
   self.sub,sl=box(True,10);self.sub.setObjectName('sub');self.en=gloss_view.Gloss();self.zh=gloss_view.Translation();self.en.set_handler(lambda hit:word_card.open_card(self,hit))
   for b in [self.en,self.zh]:b.setWordWrap(True);b.setAlignment(Qt.AlignCenter);sl.addWidget(b)
   sl.setSpacing(4);lv.addWidget(self.sub)
-  z,t=box(False);lv.addWidget(z);self.clock=label('00:00 / 00:00','dim');self.seek=Timeline();self.seek.requested.connect(self.scrub);self.seek.setFocusPolicy(Qt.NoFocus);t.addWidget(self.seek,1);t.addWidget(self.clock)
-  z,t=box(False);lv.addWidget(z)
-  self.play=tool('play','播放或暂停  Space',self.toggle);self.play.setFixedSize(44,44);self.play.setObjectName('round');self.repeat=tool('repeat','单句循环  R',self.cycle);self.repeat.setCheckable(True)
+  z,t=box(False);lv.addWidget(z);self.clock=paper.Clock();t.addWidget(self.clock.elapsed);self.seek=Timeline();self.seek.requested.connect(self.scrub);self.seek.setFocusPolicy(Qt.NoFocus);t.addWidget(self.seek,1);t.addWidget(self.clock)
+  z,t=box(False);z.setObjectName('transport');lv.addWidget(z)
+  self.play=tool('play','播放或暂停  Space',self.toggle);self.play.setFixedSize(50,50);self.play.setObjectName('round');self.repeat=tool('repeat','单句循环  R',self.cycle);self.repeat.setCheckable(True)
   self.mode=combo(['双语','英文','中文','关闭'],self.language);self.speed=combo(['1.0 ×','0.75 ×','1.25 ×','1.5 ×','2.0 ×'],lambda i:self.mp.setPlaybackRate([1,.75,1.25,1.5,2][i]))
   self.star_btn=tool('star','收藏当前句  B',self.star)
-  for b in [tool('prev','上一句  ←',lambda:self.jump(self.k-1)),self.play,tool('next','下一句  →',lambda:self.jump(self.k+1)),self.repeat,self.star_btn,self.speed]:t.addWidget(b)
-  self.mode.setParent(z);self.subtitle_menu=watch_ui.modes(self.mode,[('字幕样式…',lambda:style_dialog(self,cfg,store))]);t.insertWidget(5,self.subtitle_menu);self.speed.setFixedWidth(91);t.insertStretch(5,1);t.setSpacing(6);self.volume=QSlider(Qt.Horizontal);self.volume.setRange(0,100);self.volume.setValue(70);self.volume.setMaximumWidth(94);self.volume.valueChanged.connect(lambda v:self.audio.setVolume(v/100));t.addWidget(self.volume);t.addWidget(tool('full','全屏  F',self.full))
+  self.star_btn.setFixedSize(32,32);meta.insertWidget(meta.indexOf(self.fold),self.star_btn)
+  self.mode.setParent(z);self.subtitle_menu=watch_ui.modes(self.mode,[('字幕样式…',lambda:style_dialog(self,cfg,store))])
+  self.speed.setFixedWidth(87);t.setSpacing(5)
+  self.volume=QSlider(Qt.Horizontal);self.volume.setRange(0,100);self.volume.setValue(70);self.volume.valueChanged.connect(lambda v:self.audio.setVolume(v/100))
   self.training=combo(['连续播放','逐句暂停','每句 2 遍','每句 3 遍','每句 4 遍','每句 5 遍'],self.reset_training)
-  self.attempt=1;self.ab=[];self.training.setParent(z);self.practice=watch_ui.modes(self.training,[('标记循环区间    M',self.marker),('学习统计    Ctrl+L',self.stats),('迷你播放    Ctrl+M',self.mini)],'练习');t.insertWidget(5,self.practice)
+  self.attempt=1;self.ab=[];self.training.setParent(z);self.practice=watch_ui.modes(self.training,[('标记循环区间    M',self.marker),('学习统计    Ctrl+L',self.stats),('迷你播放    Ctrl+M',self.mini)],'练习')
+  left=QHBoxLayout();self.right_controls=QHBoxLayout()
+  t.addLayout(left,1);left.setSpacing(3)
+  for b in (self.repeat,self.speed,self.subtitle_menu,self.practice):left.addWidget(b)
+  left.addStretch()
+  def skip(delta):
+   self.scrub(max(0,min(self.mp.duration(),self.mp.position()+delta)))
+  self.rewind=tool('back5','后退 5 秒',lambda:skip(-5000))
+  self.forward=tool('ahead5','前进 5 秒',lambda:skip(5000))
+  def availability(duration):
+   for b in (self.rewind,self.forward):b.setEnabled(duration>0)
+  availability(0);self.mp.durationChanged.connect(availability)
+  for b in (tool('prev','上一句  ←',lambda:self.jump(self.k-1)),self.rewind,self.play,self.forward,tool('next','下一句  →',lambda:self.jump(self.k+1))):t.addWidget(b)
+  t.addLayout(self.right_controls,1);self.right_controls.setSpacing(5);self.right_controls.addStretch()
+  self.right_controls.addWidget(self.volume);self.right_controls.addWidget(tool('full','全屏  F',self.full))
   self.controls=z
-  self.tabs=QTabWidget();self.tabs.setMinimumWidth(300);split.addWidget(self.tabs);split.setSizes([910,360]);self.tabs.setVisible(not self.folded);self.tabs.setStyleSheet('QTabBar::tab{padding:11px 9px}')
+  self.tabs=paper.StudyTabs();split.addWidget(self.tabs);split.setSizes([902,394]);self.tabs.setVisible(not self.folded)
   self.news=QListWidget();self.cues=QListWidget();self.favs=QListWidget()
-  for w,name in [(self.news,'播放列表'),(self.cues,'跟读'),(self.favs,'收藏')]:
+  for w,name in [(self.news,'今日报道'),(self.cues,'跟读'),(self.favs,'收藏')]:
    w.setWordWrap(True);w.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff);w.setSpacing(3);self.tabs.addTab(w,name)
   self.lesson=LessonPanel(self);self.tabs.insertTab(1,self.lesson,'精讲')
   self.news.setItemDelegate(Stories(self.news));self.news.setMouseTracking(True);self.news.itemClicked.connect(lambda it:self.toggle() if self.i==self.news.row(it) else self.select(self.news.row(it),True));self.cues.itemClicked.connect(lambda it:self.jump(self.cues.row(it)));self.favs.itemClicked.connect(self.recall)
+  from taste_media import Previews
+  self.previews=Previews(self)
   ui.player(self)
   library_ui.build(self)
   self.practice.setToolTip('Ctrl+M 迷你播放 · Ctrl+L 学习统计 · A / D 上下句 · S 重播 · R 单句循环 · M 区间循环 · B 收藏 · C 切换字幕 · Z 切换中文 · [ ] 变速')
   self.reader=Reading(self);self.stack.addWidget(self.reader)
   self.tabs.setCurrentIndex(max(0,min(3,self.conf.value('watch/tab',0,type=int))))
   self.tabs.currentChanged.connect(lambda i:self.conf.setValue('watch/tab',i))
-  self.status=watch_ui.Line('dim');self.status.setFixedHeight(18);l.addWidget(self.status)
+  ui.size_chrome(self)
+  self.split.splitterMoved.connect(lambda *_:ui.section(self))
+  self.status=watch_ui.Line('dim');self.status.setFixedHeight(18);l.addWidget(self.status);self.status.hide()
+  self.mp.playbackStateChanged.connect(lambda *_:self.caption(0) if self.mp.position()==0 and self.rows else None)
   self.mp.playbackStateChanged.connect(lambda state:self.save_progress() if state==QMediaPlayer.PausedState else None)
+  self.mp.durationChanged.connect(lambda ms:self.clock.setText(fmt(self.mp.position()/1000)+' / '+fmt(ms/1000)))
   self.mp.positionChanged.connect(self.position);self.mp.durationChanged.connect(lambda v:self.seek.setRange(0,v));self.mp.mediaStatusChanged.connect(self.state);self.mp.playbackStateChanged.connect(lambda *_:self.play.setIcon(glyph('pause' if self.mp.isPlaying() else 'play')));self.mp.errorOccurred.connect(lambda *_:self.msg(self.mp.errorString()))
   for key,fn in [('Space',self.toggle),('Left',lambda:self.jump(self.k-1)),('Right',lambda:self.jump(self.k+1)),('Ctrl+M',self.mini),('Ctrl+L',self.stats),('M',self.marker),('A',lambda:self.jump(self.k-1)),('D',lambda:self.jump(self.k+1)),('S',lambda:self.jump(self.k)),('R',self.cycle),('F',self.full),('B',self.star),('Z',lambda:self.mode.setCurrentIndex(0 if self.mode.currentIndex()==1 else 1)),('[',lambda:self.rate(-1)),(']',lambda:self.rate(1)),('E',lambda:self.mode.setCurrentIndex(1)),('C',lambda:self.mode.setCurrentIndex((self.mode.currentIndex()+1)%4)),('H',lambda:self.mode.setCurrentIndex(3))]:QShortcut(QKeySequence(key),self,activated=lambda f=fn:self.shortcut(f))
-  self.stamp=None;self.track=None;self.style_values={k:cfg.get(k,v) for k,v in dict(**sentence_view.DEFAULTS,gloss_enabled=True,gloss_level='四级',progressive=1,en_px=22,zh_px=17,placement=0,offset=0,alpha=190,outline=1).items()};self.apply_style(self.style_values)
+  self.stamp=None;self.track=None;self.style_values={k:cfg.get(k,v) for k,v in dict(**sentence_view.DEFAULTS,gloss_enabled=True,gloss_level='四级',progressive=1,en_px=28,zh_px=18,placement=0,offset=0,alpha=190,outline=1).items()};self.apply_style(self.style_values)
   from job_view import Monitor
   self.monitor=Monitor(self);l.addWidget(self.monitor)
   self.timer=QTimer(self);self.timer.timeout.connect(self.refresh);self.timer.start(3000);self.page(0);self.discover()
@@ -245,6 +281,9 @@ class Desk(QMainWindow):
   if not TEST:QTimer.singleShot(300,self.check_migration)
   if not ROOT.is_dir() or not COLD.is_dir():self.msg('缓存盘未连接，请在设置中检查热缓存与冷缓存目录。')
   elif cfg.get('schedule') and not rt.secret(cfg):self.msg('当前 Windows 用户没有有效密钥，请在设置中重新填写并保存计划。')
+ def resizeEvent(self,event):
+  super().resizeEvent(event)
+  if hasattr(self,'status'):ui.size_chrome(self)
  def check_migration(self):
   import migrate_v22
   try:pending=migrate_v22.pending(cfg)
@@ -273,7 +312,7 @@ class Desk(QMainWindow):
  def cache_button(self):
   state=self.sig[self.i][0] if self.sig and 0<=self.i<len(self.sig) else ''
   labels={'未缓存':'缓存本条','待续传':'继续缓存','已移出':'恢复视频','文件异常':'重新缓存','下载中':'缓存中','校验中':'校验中','暂不可用':'检查存储'}
-  self.cache_one.setVisible(state in labels)
+  self.cache_one.setVisible(state in labels and self.stack.currentIndex()==0)
   self.cache_one.setEnabled(state not in ('下载中','校验中'))
   self.cache_one.setText(labels.get(state,'缓存本条'))
  def locate_cache(self):
@@ -293,8 +332,6 @@ class Desk(QMainWindow):
  def apply_style(self,values):
   self.style_values={**sentence_view.DEFAULTS,'gloss_enabled':True,'gloss_level':'四级','progressive':1,'alpha':190,'outline':1,**values}
   if self.rows and self.track:self.caption(self.mp.position())
-  self.en.setStyleSheet("font:600 %dpx 'Segoe UI';color:#fffbf3"%values['en_px'])
-  self.zh.setStyleSheet("font-size:%dpx;color:%s"%(values['zh_px'],self.style_values['zh_color']))
   gloss_view.reserve(self,self.mode.currentIndex())
   self.video.overlay=self if values['placement'] else None
   self.sub.setVisible(not values['placement'] and self.mode.currentIndex()!=3);self.video.update()
@@ -400,9 +437,9 @@ class Desk(QMainWindow):
   finally:self.dates.blockSignals(blocked)
   if hasattr(self,'refresh_dates'):self.refresh_dates()
   if self.dates.currentText()!=old:self.load()
- def msg(self,s):self.status.setText(s);self.status.setVisible(not self.compact and not self.isFullScreen())
+ def msg(self,s):self.status.setText(s);self.status.setVisible(bool(s) and not self.compact and not self.isFullScreen())
  def page(self,i):
-  self.section.setText(['月见','离线库','精读'][i]);self.stack.setCurrentIndex(i);self.watch.setChecked(i==0);self.manage.setChecked(i==1);self.reading.setChecked(i==2)
+  self.stack.setCurrentIndex(i);ui.place_header(self,i);self.watch.setChecked(i==0);self.manage.setChecked(i==1);self.reading.setChecked(i==2)
   if self.reader.current:self.reader.save_position()
   if i==1:self.mp.pause();self.refresh()
   if i==2:self.reader.enter();self.reader.highlight(self.k)
@@ -420,15 +457,15 @@ class Desk(QMainWindow):
    self.page(0);self.original=(self.geometry(),self.minimumSize(),self.video.minimumSize(),self.isMaximized())
    self.showNormal();self.setMinimumSize(300,180);self.video.setMinimumSize(240,135)
    for w in [self.rail,self.head,self.title_row,self.tabs,self.status,self.controls,self.sub,self.seek.parentWidget()]:w.hide()
-   self.compact=True;self.setWindowTitle('月见 · 迷你播放    Space 暂停    Esc 返回');self.setWindowFlag(Qt.WindowStaysOnTopHint,True);self.resize(560,355)
+   self.compact=True;self.setWindowTitle('月见 · Taste · 迷你播放    Space 暂停    Esc 返回');self.setWindowFlag(Qt.WindowStaysOnTopHint,True);self.resize(560,355)
   else:
    geometry,minimum,video_min,maximum=self.original
-   self.compact=False;self.setWindowFlag(Qt.WindowStaysOnTopHint,False);self.setWindowTitle('月见 · TsukiDailyNews 4.4')
+   self.compact=False;self.setWindowFlag(Qt.WindowStaysOnTopHint,False);self.setWindowTitle(paper.window_title())
    for w in [self.rail,self.head,self.title_row,self.tabs,self.status,self.controls,self.seek.parentWidget()]:w.show()
    self.tabs.setVisible(not self.folded);ui.lookup_label(self)
    self.setMinimumSize(minimum);self.video.setMinimumSize(video_min);self.apply_style(self.style_values);self.setGeometry(geometry)
    if maximum:self.showMaximized()
-  self.show()
+  self.msg(self.status.text());ui.size_chrome(self);self.show()
  def full(self):
   if self.compact:self.mini();return
   if self.stack.currentIndex():return
@@ -436,14 +473,15 @@ class Desk(QMainWindow):
   for w in [self.rail,self.head,self.title_row,self.tabs,self.status]:w.setVisible(f)
   self.tabs.setVisible(f and not self.folded);ui.lookup_label(self)
   self.showNormal() if f else self.showFullScreen()
+  self.msg(self.status.text());ui.size_chrome(self)
  def clear_story(self):
   self.detach();self.reset_training()
   self.rows=[];self.v='';self.i=self.k=-1;self.track=None;self.starts=[];self.saved=[]
   self.sentences=sentence_view.Sentences([]);self.sync={};self.gloss={}
   self.cues.clear();self.transcript.reset();self.favs.clear();self.saved_times=set();self.fav_pages.setCurrentIndex(1);transcript_ui.update_star(self);self.lesson.sync(-1,'')
-  self.video.image=QImage();self.video.hint='当前日期暂无报道'
+  self.video.image=QImage();self.video.intro='';self.video.hint='当前日期暂无报道'
   self.en.present('','',[],self.style_values);self.zh.complete='';self.zh.clear()
-  self.title.clear();self.cache_button();self.video.update()
+  self.title.clear();self.previews.select();ui.section(self);self.cache_button();self.video.update()
   self.clock.setText('00:00 / 00:00');self.seek.setValue(0)
  def load(self,*_):
   self.reader.save_position()
@@ -471,7 +509,7 @@ class Desk(QMainWindow):
   self.brief.setEnabled(bool(fresh))
   if self.i<0 and self.v:self.clear_story()
   if self.i>=0:
-   self.title.setText(fresh[self.i]['title'].split(' | ')[0])
+   self.title.setText(fresh[self.i]['title'].split(' | ')[0]);ui.section(self)
    if self.stack.currentWidget() is self.reader:
     selector=self.reader.articles;blocked=selector.blockSignals(True)
     try:
@@ -483,8 +521,8 @@ class Desk(QMainWindow):
  def file(self,i):return store.resolve(self.d.name,self.items[i]['v'],cfg)
  def select(self,i,start=False):
   if not 0<=i<len(self.items):return
-  self.detach();self.video.image=QImage();self.video.update();self.reset_training();self.i=i;a=self.items[i];self.v=a['v'];self.title.setText(a['title'].split(' | ')[0]);self.news.setCurrentRow(i);self.loop=False;self.repeat.setChecked(False);self.k=-1
-  self.cache_button();self.conf.setValue('watch/last/'+self.d.name,self.v)
+  self.detach();self.video.image=QImage();self.video.update();self.reset_training();self.i=i;a=self.items[i];self.v=a['v'];self.title.setText(a['title'].split(' | ')[0]);ui.section(self);self.news.setCurrentRow(i);self.loop=False;self.repeat.setChecked(False);self.k=-1
+  self.video.intro='';self.previews.select();self.cache_button();self.conf.setValue('watch/last/'+self.d.name,self.v)
   try:self.rows=read_rows(self.d/(self.v+'.json'))
   except (ValueError,OSError,OverflowError):self.rows=[]
   if not self.rows:
@@ -501,6 +539,10 @@ class Desk(QMainWindow):
    self.pending=int(self.conf.value('progress/'+self.v,0));self.video.hint='点击播放';self.mp.setSource(QUrl.fromLocalFile(str(self.file(i))));self.msg('' if self.rows else '双语字幕暂不可用，仍可播放视频。')
    if start:self.mp.play()
   else:
+   try:
+    summary=read(self.d/(self.v+'.guide.json')).get('summary')
+    if isinstance(summary,str):self.video.intro=summary
+   except (OSError,ValueError,AttributeError):pass
    self.video.hint='本地视频尚未就绪';self.msg('可在精读中查看双语原文。' if self.rows else '当前报道缺少本地视频和字幕。')
  def toggle(self):
   if self.i<0:return
@@ -561,6 +603,9 @@ class Desk(QMainWindow):
   if progressive and j>=0 and (visible or (j+1<len(self.rows) and self.starts[j+1]-int(r[1]*1000)<800)):
    full,text,hints=self.sentences.frame(j,text if visible else r[2],self.gloss)
   zh=sentence_view.translation(self,j,t,self.style_values['zh_hold']) if progressive else (r[3] if visible else '')
+  if t==0 and not self.mp.isPlaying() and not self.style_values['placement']:
+   # The stopped view previews the opening bilingual line before the first cue.
+   full=text=self.rows[0][2];zh=self.rows[0][3];hints=self.gloss.get('0',[])
   self.zh.complete=zh
   self.en.present(full,text,hints,self.style_values);self.zh.setText(zh);self.video.update()
  def jump(self,j):
@@ -647,21 +692,25 @@ class Desk(QMainWindow):
    local=state in ('热缓存','冷缓存');title=a['title'].split(' | ')[0]
    item=QListWidgetItem() if rebuild else self.news.item(i)
    data=(a['source'],title,fmt(a['seconds']),local)
+   item.setData(Qt.UserRole+1,state in ('校验中','热缓存','冷缓存','文件异常'))
    if item.data(Qt.UserRole)!=data:item.setData(Qt.UserRole,data)
    item.setToolTip(a['title']+'  ·  '+state)
    if rebuild:self.news.addItem(item)
+   if i==self.i and local and previous and i<len(previous) and previous[i][0]!=state:self.previews.select()
    for c,val in enumerate([a['source'],title,fmt(a['seconds']),state,size(n) if n else '—']):
     cell=self.table.item(i,c)
     if cell is None:cell=QTableWidgetItem();self.table.setItem(i,c,cell)
     cell.setText(val);cell.setToolTip(val)
+    if c==1:cell.setFont(paper.face(18,True))
+    if c==0:cell.setFont(paper.face(14,True,'Segoe UI'))
     if c==3 and not local and state not in ('已移出','文件异常','校验中') and isinstance(stats.get(a['v']),dict):
      stat=stats[a['v']];pct=stat.get('percent');status=stat.get('state',state)
      if not isinstance(status,str) or status in ('完成','本地可播') or (status=='下载中' and state!='下载中'):status=state
      cell.setText(status+(f' {pct:.0f}%' if status=='下载中' and isinstance(pct,(int,float)) else ''))
      cell.setToolTip(str(stat.get('detail',status)))
     if c==3:
-     colors={'热缓存':'#156a56','冷缓存':'#3d549c','下载中':'#73500c','待续传':'#924323'} if ui.light() else {'热缓存':'#9ddfcc','冷缓存':'#b8c7ff','下载中':'#ffdfa2','待续传':'#f3b898'}
-     cell.setForeground(QColor(colors.get(state,'#59586b' if ui.light() else '#adaec4')))
+     tone={'热缓存':'green','冷缓存':'green','下载中':'red','待续传':'red','文件异常':'red'}
+     cell.setForeground(paper.color(tone.get(state,'dim')))
   if rebuild:
    self.news.setCurrentRow(self.i);self.news.verticalScrollBar().setValue(scroll)
   if self.i<0:

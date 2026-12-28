@@ -44,22 +44,24 @@ def generate(m,path,title,story):
         m.save(path,data)
         return data,'已更新本地导读。'
 
+import taste_ui as paper
+
 class Brief(QDialog):
     ready=Signal(dict,str)
     def __init__(self,d,path,title,story):
         super().__init__(d)
         self.path=path;self.title=title;self.story=story
         self.setWindowTitle('新闻简介');self.resize(575,610)
-        layout=QVBoxLayout(self)
+        layout=QVBoxLayout(self);layout.setContentsMargins(22,18,22,16);layout.addWidget(paper.heading('新闻简介','mast'))
         self.doc=QTextBrowser();self.doc.setOpenLinks(False);self.doc.setOpenExternalLinks(False)
         layout.addWidget(self.doc)
         import workspace_ui
         query=lambda:__import__('lex_ui').show(d,self.doc.textCursor().selectedText().strip(),parent=self)
         workspace_ui.context_lookup(self.doc,query)
         workspace_ui.QShortcut(workspace_ui.QKeySequence('Ctrl+K'),self,activated=query)
-        self.state=QLabel();self.state.setWordWrap(True);layout.addWidget(self.state)
+        self.state=QLabel();self.state.setObjectName('dim');self.state.setWordWrap(True);layout.addWidget(self.state)
         bottom=QHBoxLayout();layout.addLayout(bottom)
-        self.action=QPushButton();self.action.clicked.connect(self.start)
+        self.action=QPushButton();self.action.setObjectName('primary');self.action.clicked.connect(self.start)
         close=QPushButton('关闭');close.clicked.connect(self.close)
         bottom.addWidget(self.action);bottom.addStretch();bottom.addWidget(close)
         self.ready.connect(self.finish,Qt.QueuedConnection)
@@ -67,7 +69,7 @@ class Brief(QDialog):
         self.state.setText('AI 导读依据英文字幕生成，可能存在偏差。生成或更新将发送标题和英文字幕至 DeepSeek，计入用量。')
     def render(self,data):
         esc=html.escape
-        body=['<h2>'+esc(self.title)+'</h2>','<h3>AI 导读</h3>', '<p style="font-size:16px">'+esc(data.get('summary','暂无本地导读。' if self.story else '缺少英文字幕，无法生成导读。'))+'</p>']
+        body=['<h2 style="font-size:28px;font-family:Times New Roman">'+esc(self.title)+'</h2>','<h3>AI 导读</h3>', '<p style="font-size:16px">'+esc(data.get('summary','暂无本地导读。' if self.story else '缺少英文字幕，无法生成导读。'))+'</p>']
         if data.get('terms'):
             body.append('<h3>核心词汇</h3>')
             for word,zh in data['terms'].items():
@@ -76,7 +78,7 @@ class Brief(QDialog):
             body.append('<h3>原文摘录</h3>')
             body.extend('<p>'+esc(v)+'</p>' for v in data['evidence'])
         import workspace_ui
-        self.doc.setHtml(''.join(body).replace('#79dfd0','#026856' if workspace_ui.light() else '#79dfd0'))
+        self.doc.setHtml(''.join(body).replace('#79dfd0',paper.palette()['red']))
         self.action.setText('更新导读' if data else '生成导读')
         self.action.setEnabled(bool(self.story.strip()))
     def start(self):

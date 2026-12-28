@@ -9,7 +9,6 @@ def clock(t):
 
 def bar():
     w=QProgressBar();w.setTextVisible(False);w.setFixedHeight(8)
-    w.setStyleSheet('QProgressBar{background:#36374d;border:0;border-radius:4px}QProgressBar::chunk{background:#eac184;border-radius:4px}')
     return w
 
 def plain(text=''):
@@ -47,9 +46,9 @@ class Detail(QDialog):
         super().__init__(parent);self.ctrl=controller;self.x={};self.lastlog=None
         self.setWindowTitle('任务进度');self.resize(625,350);self.setMinimumWidth(490)
         body=QVBoxLayout(self);body.setContentsMargins(26,23,26,22);body.setSpacing(15)
-        self.heading=plain();self.heading.setStyleSheet('font-size:21px;font-weight:700')
+        self.heading=plain();self.heading.setObjectName('sectionName')
         body.addWidget(self.heading)
-        head=QHBoxLayout();body.addLayout(head);self.stage=plain();self.stage.setStyleSheet('font-size:17px;font-weight:600')
+        head=QHBoxLayout();body.addLayout(head);self.stage=plain();self.stage.setObjectName('progressName')
         self.count=plain();head.addWidget(self.stage,1);head.addWidget(self.count)
         self.bar=bar();body.addWidget(self.bar)
         self.title=plain();self.info=plain();self.stats=plain();self.note=plain()

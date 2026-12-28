@@ -1,8 +1,8 @@
 ﻿[Setup]
 AppId=Yuejian.News.Desktop
 AppName=月见 · TsukiDailyNews
-AppVersion=4.4.0
-AppVerName=月见 · TsukiDailyNews 4.4
+AppVersion=4.5.0
+AppVerName=月见 · TsukiDailyNews 4.5
 DefaultDirName={localappdata}\Programs\TsukiDailyNews
 DefaultGroupName=月见
 PrivilegesRequired=lowest
@@ -11,7 +11,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 DisableProgramGroupPage=yes
 DisableWelcomePage=no
 OutputDir=..\dist
-OutputBaseFilename=TsukiDailyNews-4.4.0-Setup
+OutputBaseFilename=TsukiDailyNews-4.5.0-Setup
 SetupIconFile=..\dist\TsukiDailyNews\app\daily.ico
 UninstallDisplayIcon={app}\TsukiDailyNews.exe
 Compression=lzma2/fast

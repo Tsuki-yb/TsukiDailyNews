@@ -4,7 +4,9 @@ import portable_runtime as rt
 
 def edit(parent):
     c=rt.config();d=QDialog(parent);d.setWindowTitle('素材规则与个人术语');d.resize(620,490)
-    form=QFormLayout(d)
+    import taste_ui as paper
+    form=QFormLayout(d);form.setContentsMargins(22,18,22,18);form.setSpacing(12)
+    form.addRow(paper.heading('素材规则与个人术语','mast'))
     modes=QComboBox()
     for k,v in [('balanced','综合新闻'),('depth','深度报道'),('compare','多媒体对照'),('listening','听力训练'),('academic','学术英语'),('custom','自定义')]:
         modes.addItem(v,k)
@@ -17,7 +19,7 @@ def edit(parent):
     form.addRow('个人术语',glossary)
     form.addRow(QLabel('每行填写一组英文和译名，用等号分隔。变更适用于后续采集。'))
     buttons=QDialogButtonBox(QDialogButtonBox.Save|QDialogButtonBox.Cancel)
-    buttons.button(QDialogButtonBox.Save).setText('保存');buttons.button(QDialogButtonBox.Cancel).setText('取消')
+    buttons.button(QDialogButtonBox.Save).setObjectName('primary');buttons.button(QDialogButtonBox.Save).setText('保存');buttons.button(QDialogButtonBox.Cancel).setText('取消')
     def save():
         terms={}
         for n,line in enumerate(glossary.toPlainText().splitlines(),1):

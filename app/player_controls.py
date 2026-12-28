@@ -7,8 +7,37 @@ class Timeline(QSlider):
     def __init__(self):
         super().__init__(Qt.Horizontal)
         self.setMouseTracking(True);self.setCursor(Qt.PointingHandCursor)
-        self.setRange(0,0);self.setMinimumHeight(22)
+        self.setRange(0,0);self.setFixedHeight(35)
+        self.levels=None;self.bars_key=None
         self.setAccessibleName('播放进度')
+    def paintEvent(self,event):
+        from PySide6.QtGui import QPainter,QPen
+        import taste_ui as paper
+        p=QPainter(self)
+        try:
+            p.setRenderHint(QPainter.Antialiasing)
+            span=max(1,self.width()-10);total=max(1,self.maximum())
+            pos=5+round(self.value()*span/total)
+            levels=self.levels
+            count=max(1,span//4)
+            if self.bars_key!=(id(levels),count):
+                self.bars_key=id(levels),count
+                self.heights=[]
+                if levels:
+                    scale=len(levels)/count
+                    for i in range(count):
+                        chunk=levels[int(i*scale):max(int(i*scale)+1,int((i+1)*scale))]
+                        self.heights.append(sum(chunk)/max(1,len(chunk)))
+                    peak=max(.01,max(self.heights))
+                    self.heights=[max(1,round(12*x/peak)) for x in self.heights]
+            for i in range(count):
+                x=5+round(i*span/count)
+                h=self.heights[i] if self.heights else (7 if i%10==0 else 3)
+                p.setPen(QPen(paper.color('accent' if x<=pos else 'track'),2.4,Qt.SolidLine,Qt.RoundCap))
+                p.drawLine(x,17-h,x,17+h)
+            p.setPen(paper.color('accent'));p.setBrush(paper.color('accent'))
+            p.drawLine(pos,3,pos,32);p.drawEllipse(pos-3,0,6,6)
+        finally:p.end()
     def target(self,event):
         opt=QStyleOptionSlider();self.initStyleOption(opt)
         handle=self.style().subControlRect(QStyle.CC_Slider,opt,QStyle.SC_SliderHandle,self)
@@ -58,6 +87,8 @@ class History(QDialog):
         super().__init__(parent);self.cfg=cfg;self.thread=None;self.sources={}
         self.setWindowTitle('历史新闻');self.resize(860,600)
         body=QVBoxLayout(self);body.setContentsMargins(22,20,22,18);body.setSpacing(12)
+        from taste_ui import heading
+        body.addWidget(heading('历史新闻','mast'))
         top=QHBoxLayout();body.addLayout(top);top.addWidget(QLabel('发布日期'))
         self.date=QDateEdit();self.date.setCalendarPopup(True);self.date.setDisplayFormat('yyyy-MM-dd')
         yesterday=QDate.fromString(str(backfill.nowday()),'yyyy-MM-dd').addDays(-1)

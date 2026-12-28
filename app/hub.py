@@ -8,13 +8,14 @@ from pathlib import Path
 from PySide6.QtCore import Qt,QTimer,QSize,QRect
 from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QTabWidget,QWidget,QLineEdit,QListWidget,QListWidgetItem,QPlainTextEdit,QMessageBox,QFileDialog,QApplication,QDoubleSpinBox,QComboBox)
 import ledger,portable_runtime as rt
+import taste_ui as paper
 
 def read(p):
     try:return json.loads(p.read_text(encoding='utf-8-sig'))
     except (OSError,ValueError):return {}
 
 def diagnostics(cfg,verify=False):
-    lines=['月见   /   TsukiDailyNews  4.4','']
+    lines=['月见   /   TsukiDailyNews  4.5.0','']
     for key,name in zip(rt.store.ROOTS,['热缓存','冷缓存','新闻库','工作目录']):
         try:
             online=rt.store.online(cfg,key)
@@ -138,15 +139,15 @@ class Results(QStyledItemDelegate):
             selected=bool(opt.state & QStyle.State_Selected)
             rect=opt.rect.adjusted(4,2,-4,-2)
             if selected or opt.state & QStyle.State_MouseOver:
-                bg=('#e4def4' if selected else '#efecf8') if day else ('#35324d' if selected else '#25283b')
-                p.setPen(Qt.NoPen);p.setBrush(QColor(bg));p.drawRoundedRect(rect,8,8)
-            normal='#29253d' if day else '#f1f0fc'
-            muted='#565273' if day else '#b6b5d1'
-            accent='#075e56' if day else '#8cded4'
+                p.fillRect(rect,paper.color('tint' if selected else 'soft'))
+            p.fillRect(rect.left(),rect.bottom(),rect.width(),1,paper.color('line'))
+            normal=paper.palette()['ink']
+            muted=paper.palette()['dim']
+            accent=paper.palette()['red']
             term=hit['term']
             def line(text,y,size,color,bold=False):
                 text=' '.join(text.split())
-                font=QFont('Microsoft YaHei UI');font.setPixelSize(size);font.setBold(bold);p.setFont(font)
+                font=paper.face(size,bold,paper.ROMAN if bold or size>14 else paper.SANS);p.setFont(font)
                 fm=p.fontMetrics();width=rect.width()-30
                 pos=text.lower().find(term.lower()) if term else -1
                 if pos>0 and fm.horizontalAdvance(text[:pos+len(term)])>width:
@@ -157,24 +158,25 @@ class Results(QStyledItemDelegate):
                 p.setPen(QColor(color));p.drawText(span,Qt.AlignVCenter|Qt.AlignLeft,text)
                 if pos>=0 and text[pos:pos+len(term)].lower()==term.lower():
                     x=span.x()+fm.horizontalAdvance(text[:pos])
-                    p.setPen(QColor('#70401d' if day else '#ffdda0'))
+                    p.setPen(paper.color('accent'))
                     p.drawLine(x,span.bottom(),x+fm.horizontalAdvance(text[pos:pos+len(term)]),span.bottom())
             stamp='报道' if hit['n'] is None else '%02d:%02d'%divmod(int(hit['t']),60)
             line(f"{hit['day']}    ·    {hit['source']}    ·    {stamp}",6,12,accent)
-            line(hit['title'],31,15,normal,True)
+            line(hit['title'],30,19,normal,True)
             if hit['n'] is not None:
-                line(hit['en'],55,14,normal)
+                line(hit['en'],55,17,normal)
                 line(hit['zh'],78,13,muted)
         finally:p.restore()
 
 class Hub(QDialog):
     def __init__(self,desk):
         super().__init__(desk)
-        self.setWindowTitle('月见   ·   任务与资料库');self.resize(950,640)
+        self.setWindowTitle('月见 · Taste · 任务与资料库');self.resize(980,664)
         self.desk=desk;self.cfg=rt.config();self.work={};self.rows=[];self.indexed=False
         self.pending=QTimer(self);self.pending.setInterval(35);self.pending.timeout.connect(self.collect)
         outer=QVBoxLayout(self);outer.setContentsMargins(24,20,24,18)
-        self.tabs=QTabWidget();outer.addWidget(self.tabs)
+        outer.addWidget(paper.heading('任务与资料库','mast'))
+        self.tabs=QTabWidget();outer.addWidget(self.tabs,1)
         self.status=QLabel();self.status.setTextFormat(Qt.PlainText);self.status.setObjectName('dim');outer.addWidget(self.status)
         def tab(name):
             page=QWidget();self.tabs.addTab(page,name);v=QVBoxLayout(page);v.setSpacing(12)
@@ -253,11 +255,8 @@ class Hub(QDialog):
         if i==2:self.stats(False)
         if i==3 and not self.report.toPlainText():self.check(False)
     def theme(self):
-        ledger.setpref('theme','dark' if ledger.pref('theme')=='light' else 'light')
-        from lunar import STYLE
-        QApplication.instance().setStyleSheet(theme_style(STYLE))
-        import workspace_ui
-        workspace_ui.update_theme(self.desk)
+        toggle_theme(self.desk)
+        self.results.viewport().update();self.jobs()
     def repair(self):
         if not self.cfg.get('schedule'):return self.status.setText('请先在设置中启用每日采集。')
         cfg=self.cfg;self.run(lambda:rt.task(cfg,True),lambda _:self.status.setText('计划任务已重新注册。'))
@@ -332,8 +331,8 @@ class Hub(QDialog):
                 if cell is None:cell=QTableWidgetItem();self.tasks.setItem(i,j,cell)
                 if cell.text()!=value:cell.setText(value);cell.setToolTip(value)
                 if j==2:
-                    tone={'已完成':('#84d7c2','#136358'),'执行中':('#ffdda0','#805111'),'已中断':('#f0a391','#a03e23'),'待处理':('#f0a391','#a03e23')}
-                    cell.setForeground(QColor(tone.get(state,('#b5b4c8','#584f73'))[bool(QApplication.instance().property('moonLight'))]))
+                    tone={'已完成':'green','执行中':'ink','已中断':'red','待处理':'red'}
+                    cell.setForeground(paper.color(tone.get(state,'dim')))
         if self.rows and (self.tasks.currentRow()!=focus or key is None):self.tasks.setCurrentCell(focus,0)
         self.job_actions()
     def cancel(self):
@@ -436,44 +435,18 @@ def open_hub(parent):
     panel=Hub(parent);panel.exec();panel.deleteLater()
 
 def theme_style(style):
-    light=ledger.pref('theme')=='light'
-    if QApplication.instance():QApplication.instance().setProperty('moonLight',light)
-    if not light:return style
-    return style+"""
-    QWidget{background:#f5f4f9;color:#242438}
-    QFrame#rail,QWidget#sheet{background:#e9e7f3;border:0}
-    QToolButton#route{color:#383455} QToolButton#route:checked{background:#53496d;color:white}
-    QToolButton#route:hover{background:#d0c8e4;color:#2b2147}
-    QPushButton#lookup,QPushButton#brief,QPushButton#iconOnly{background:#e5e4ef;color:#3d365b}
-    QLabel#sectionName,QLabel#big,QLabel#lead{color:#3e3657}
-    QTableWidget{alternate-background-color:#f3f2fb}
-    QTabBar::tab:selected{color:#3e2d68;border-bottom:2px solid #776097}
-    QTabWidget#studyTabs::pane{background:#efedf5}
-    QListWidget#transcript::item:hover{background:#ebe8f9}
-    QListWidget#transcript::item:selected{background:#d3cfea;color:#32255a}
-    QTextBrowser{background:white;color:#26203e}
-    QWidget#transport{background:#222335;border-radius:8px}
-    QWidget#transport QPushButton,QWidget#transport QPushButton:!checked:!hover {color:#f7f4ff;background:#222335;border:0}
-    QWidget#transport QPushButton:hover,QWidget#transport QPushButton:checked{background:#53496d;color:white}
-    QWidget#transport QPushButton#round{background:#ffdda0;color:#222335}
-    QWidget#transport QComboBox{background:#343247;color:white;border:1px solid #56536b}
-    QWidget#transport QSlider{background:transparent}
-    QTabBar::tab:hover{color:#483265;background:#eeeafa}
-    QPushButton#brief:hover,QPushButton#lookup:hover,QPushButton#iconOnly:hover{background:#d9d3ea;color:#32284c}
-    QPushButton#lookup{border-color:#cbc5df}
-    QListWidget::item:selected,QTableWidget::item:selected{background:#e2daf4;color:#28213c}
-    QListWidget::item:hover,QTableWidget::item:hover{background:#e9e5f5;color:#28213c}
-    QListWidget::item{color:#34304b}
-    QScrollBar:vertical{background:#f4f2fa}
-    QScrollBar::handle:vertical{background:#b6b0c7}
-    QPushButton#plain:hover,QComboBox:hover{color:#2a233b;background:#d8d2eb}
-    QComboBox QAbstractItemView{background:#fff;color:#2a233b;selection-background-color:#ddd5f1;selection-color:#242139}
-    QMenu::item:selected{color:#28213c;background:#e9e5f5}
+    import taste_ui
+    app=QApplication.instance()
+    preset=app.property('tastePreset') if app else None
+    return taste_ui.theme((preset or ledger.pref('theme','light'))!='dark')
 
-    QLabel{background:transparent;color:#272738}
-    QLabel#logo,QLabel#title{color:#47375c} QLabel#dim{color:#57566e}
-    QListWidget,QTableWidget,QLineEdit,QPlainTextEdit,QTextEdit,QComboBox,QSpinBox,QDoubleSpinBox,QHeaderView::section,QMenu,QTabBar::tab{background:#ffffff;color:#292642;selection-background-color:#dfd8f3;selection-color:#222236}
-    QPushButton,QPushButton#plain{background:#eae6f4;color:#2d2746;border:1px solid #dcd6eb}
-    QPushButton:hover,QPushButton:checked,QPushButton#plain:checked{background:#d8ceed;color:#342e52}
-    QWidget#sub,QWidget#sub QLabel{background:#242438;color:#ffffff}
-    """
+def toggle_theme(desk):
+    import taste_ui,workspace_ui
+    app=QApplication.instance()
+    mode='dark' if taste_ui.light() else 'light'
+    if app.property('tastePreset'):
+        app.setProperty('tastePreset',mode)
+    else:
+        ledger.setpref('theme',mode)
+    app.setStyleSheet(taste_ui.theme(mode=='light'))
+    workspace_ui.update_theme(desk)

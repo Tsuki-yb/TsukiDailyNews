@@ -48,12 +48,14 @@ def show(reader):
     payload=dict(title=d.items[d.i]['title'],english=en)
     key='syntax-'+hashlib.sha256(en.encode()).hexdigest()
     dlg=Panel(reader);dlg.worker=None;dlg.setWindowTitle('整句精读');dlg.resize(710,520)
-    layout=QVBoxLayout(dlg)
+    import taste_ui as paper
+    layout=QVBoxLayout(dlg);layout.setContentsMargins(20,18,20,18);layout.setSpacing(12)
+    layout.addWidget(paper.heading('整句精读','mast'))
     words=sum(len(r[2].split()) for r in d.rows)
     wpm=round(words*60/max(1,d.rows[-1][1]))
     difficulty='舒缓' if wpm<135 else '适中' if wpm<165 else '较快'
     layout.addWidget(QLabel(f'第 {start+1}–{end+1} 条字幕    ·    本篇约 {wpm} 词 / 分钟    ·    语速{difficulty}'))
-    doc=QPlainTextEdit();doc.setReadOnly(True);layout.addWidget(doc)
+    doc=QPlainTextEdit();doc.setStyleSheet("font:18px 'Times New Roman';padding:14px");doc.setReadOnly(True);layout.addWidget(doc)
     markers=re.findall(r'\b(?:although|even though|while|because|unless|whereas|which|who|whose|when|where|that|if|despite|however)\b',en,re.I)
     base=en+'\n\n'+zh+'\n\n'+('连接词与从句线索    '+'  /  '.join(markers)+'\n\n' if markers else '')
     text=ledger.pref(key)

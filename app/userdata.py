@@ -24,7 +24,7 @@ def snapshot(parent):
         return dict(format=FORMAT,study=study,options=options,
                     articles=[list(row) for row in c.execute('SELECT day,v,source,title,seconds FROM articles')],
                     cues=[list(row) for row in c.execute('SELECT day,v,n,t,en,zh FROM cues')],
-                    theme=ledger.pref('theme','dark'))
+                    theme=ledger.pref('theme','light'))
 
 def write(path,obj):
     # Exclusive create prevents overwriting any existing files.

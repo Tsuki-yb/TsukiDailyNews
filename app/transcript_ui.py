@@ -9,6 +9,7 @@ def empty(text):
     return label
 
 import html,math,re
+import taste_ui as paper
 from functools import lru_cache
 from PySide6.QtGui import QColor,QPainter,QTextDocument
 from PySide6.QtWidgets import QStyledItemDelegate,QStyle,QApplication,QListView
@@ -19,22 +20,23 @@ def paragraph(width,text,keys,day):
     lines=text.splitlines() or ['']
     head,zh=lines[0],' '.join(lines[1:])
     stamp,_,en=head.partition(' ')
-    body,muted,accent=('#2c2541','#5a516a','#156c60') if day else ('#f2eef9','#bab7ce','#85ded0')
+    theme=paper.DAY if day else paper.NIGHT
+    body,muted,accent=theme['ink'],theme['dim'],theme['red']
     def marked(s):
         if not keys:return html.escape(s)
         parts=re.split('('+'|'.join(re.escape(k) for k in keys)+')',s,flags=re.I)
         return ''.join(('<b style="color:'+accent+'">'+html.escape(v)+'</b>') if i%2 else html.escape(v) for i,v in enumerate(parts))
     doc=QTextDocument();doc.setDocumentMargin(0);doc.setTextWidth(width)
-    doc.setHtml(f'<p style="margin:0;color:{body};font-size:15px"><span style="color:{accent};font-size:12px">{html.escape(stamp)}</span>&nbsp;&nbsp;{marked(en.strip())}</p>'
-                f'<p style="margin:4px 0 0 0;color:{muted};font-size:13px">{marked(zh)}</p>')
+    doc.setHtml(f'<p style="margin:0;color:{body};font-size:18px;font-family:Times New Roman"><span style="color:{accent};font-size:13px;font-family:Segoe UI">{html.escape(stamp)}</span>&nbsp;&nbsp;{marked(en.strip())}</p>'
+                f'<p style="margin:6px 0 0 0;color:{muted};font-size:14px">{marked(zh)}</p>')
     return doc
 
 class Lines(QStyledItemDelegate):
-    def __init__(self,owner):
-        super().__init__(owner.cues);self.owner=owner
+    def __init__(self,owner,view=None):
+        super().__init__(view if view is not None else owner.cues);self.owner=owner
     def doc(self,index):
-        width=max(130,self.owner.cues.viewport().width()-39)
-        return paragraph(width,index.data() or '',tuple(self.owner.query.text().split()[:8]),bool(QApplication.instance().property('moonLight')))
+        width=max(130,self.parent().viewport().width()-39)
+        return paragraph(width,index.data() or '',tuple(self.owner.query.text().split()[:8]) if self.parent() is self.owner.cues else (),bool(QApplication.instance().property('moonLight')))
     def sizeHint(self,opt,index):
         doc=self.doc(index)
         return QSize(int(doc.textWidth())+27,math.ceil(doc.size().height())+23)
@@ -42,10 +44,10 @@ class Lines(QStyledItemDelegate):
         p.save();p.setRenderHint(QPainter.Antialiasing)
         r=opt.rect.adjusted(1,1,-1,-1);p.setClipRect(r)
         selected=bool(opt.state & QStyle.State_Selected)
+        p.fillRect(r.left(),r.bottom(),r.width(),1,paper.color('line'))
         if selected or opt.state & QStyle.State_MouseOver:
-            day=QApplication.instance().property('moonLight')
-            bg=('#e3dcf4' if selected else '#f1edf8') if day else ('#36324c' if selected else '#242635')
-            p.setPen(Qt.NoPen);p.setBrush(QColor(bg));p.drawRoundedRect(r,9,9)
+            p.fillRect(r,paper.color('tint' if selected else 'soft'))
+            if selected:p.fillRect(r.left(),r.top(),2,r.height(),paper.color('accent'))
         p.translate(r.left()+13,r.top()+10);self.doc(index).drawContents(p);p.restore()
 
 class Transcript(QWidget):
@@ -142,7 +144,8 @@ def install(d):
     d.fav_pages.addWidget(empty('当日暂无收藏\n\n播放时点击星标或按 B 收藏当前句'))
     d.tabs.insertTab(i,d.fav_pages,'收藏');d.fav_pages.setCurrentIndex(1)
     d.star_btn.setCheckable(True);d.star_btn.setEnabled(False)
-    d.star_btn.setStyleSheet('QPushButton:checked{background:#615473;border:1px solid #c1a1e4;border-radius:9px}')
+    d.favs.setItemDelegate(Lines(d.transcript,d.favs))
+    d.favs.setResizeMode(QListView.Adjust);d.favs.setSpacing(0);d.favs.setMouseTracking(True)
 def update_star(d):
     valid=0<=d.k<len(d.rows)
     marked=valid and (d.v,d.rows[d.k][0]) in getattr(d,'saved_times',set())

@@ -43,6 +43,8 @@ def terms(d,guide,i,en):
             if not any(re.search(r'(?<!\w)'+re.escape(k)+r'(?!\w)',item,re.I) for item in found):found[k]=v
     return found
 
+import taste_ui as paper
+
 class LessonPanel(QWidget):
     def __init__(self,d):
         super().__init__()
@@ -50,13 +52,13 @@ class LessonPanel(QWidget):
         layout=QVBoxLayout(self);layout.setContentsMargins(7,8,7,6)
         row=QHBoxLayout();layout.addLayout(row)
         self.follow=QCheckBox('跟随播放');self.follow.setChecked(True);row.addWidget(self.follow)
-        self.count=QLabel();row.addStretch();row.addWidget(self.count)
-        self.doc=QTextBrowser();self.doc.document().setDocumentMargin(10);self.doc.setStyleSheet('QTextBrowser{background:#191c29;border:0;border-radius:10px;color:#e5e6ee;font-size:14px}');self.doc.setOpenLinks(False);layout.addWidget(self.doc)
+        self.count=QLabel();self.count.setObjectName('byline');row.addStretch();row.addWidget(self.count)
+        self.doc=QTextBrowser();self.doc.document().setDocumentMargin(2);self.doc.setOpenLinks(False);layout.addWidget(self.doc)
         row=QHBoxLayout();layout.addLayout(row)
         self.buttons=[]
         for title,fn in [('上一句',lambda:self.move(-1)),('回放',self.replay),('下一句',lambda:self.move(1))]:
             btn=QPushButton(title);btn.clicked.connect(fn);row.addWidget(btn);self.buttons.append(btn)
-        self.analyze=QPushButton('生成句法分析');layout.addWidget(self.analyze)
+        self.analyze=QPushButton('生成句法分析');self.analyze.setObjectName('primary');layout.addWidget(self.analyze)
         self.analyze.clicked.connect(self.request)
         self.follow.toggled.connect(self.resume)
         self.doc.verticalScrollBar().sliderPressed.connect(lambda:self.follow.setChecked(False))
@@ -112,7 +114,7 @@ class LessonPanel(QWidget):
         self.buttons[1].setEnabled(not d.mp.source().isEmpty())
         esc=html.escape
         zh=' '.join(r[3] for r in d.rows[first:end])
-        body=[f'<p style="font-size:17px"><b>{esc(en)}</b></p>', f'<p>{esc(zh)}</p>']
+        body=[f'<p style="font-family:Times New Roman;font-size:22px;line-height:120%"><b>{esc(en)}</b></p>', f'<p style="line-height:145%">{esc(zh)}</p>']
         words=terms(d,self.guide,i,en)
         if words:
             body.append('<h4>语境词义</h4>')
@@ -120,9 +122,7 @@ class LessonPanel(QWidget):
         analysis=ledger.pref(key(en))
         if analysis:body+=['<h4>句法分析</h4>',esc(analysis).replace('\n','<br>')]
         else:self.analyze.show()
-        import workspace_ui
-        self.doc.setStyleSheet('QTextBrowser{background:#fff;border:0;border-radius:10px;color:#2a233c;font-size:14px}' if workspace_ui.light() else 'QTextBrowser{background:#191c29;border:0;border-radius:10px;color:#e5e6ee;font-size:14px}')
-        self.doc.setHtml(''.join(body).replace('#79dfd0','#026856' if workspace_ui.light() else '#79dfd0'));self.doc.verticalScrollBar().setValue(0)
+        self.doc.setHtml(''.join(body).replace('#79dfd0',paper.palette()['red']));self.doc.verticalScrollBar().setValue(0)
 
     def replay(self):
         d=self.d;s=d.sentences;i=self.index

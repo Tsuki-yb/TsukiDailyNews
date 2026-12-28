@@ -14,31 +14,8 @@ from PySide6.QtWidgets import (
     QStackedWidget,QScrollArea,QFileDialog,QAbstractItemView
 )
 
-STYLE = """
-QDialog, QWidget {background:#10111a;color:#edf3f4;font:14px 'Microsoft YaHei UI'}
-QLabel#muted {color:#b3afca}
-QLabel#lead {font-size:22px;font-weight:bold}
-QLabel#brand {color:#ffdda0;font-size:17px;font-weight:bold}
-QLabel#error {color:#ffc292}
-QLineEdit,QSpinBox,QTimeEdit,QComboBox,QPushButton {border:1px solid #344752;
- border-radius:7px;background:#252639;padding:7px 10px;min-height:21px}
-QLineEdit:focus,QSpinBox:focus,QTimeEdit:focus {border-color:#cebafb}
-QPushButton:hover {background:#324451}
-QPushButton#go {background:#ffdda0;color:#172711;font-weight:bold;padding:7px 22px}
-QCheckBox {spacing:9px;padding:4px}
-QListWidget,QScrollArea {border:none;outline:none}
-QListWidget::item {padding:8px;border-radius:6px}
-QListWidget::item:selected {color:#ffe1ac;background:#36324f}
-QListWidget#nav {background:#191a28;padding:6px;border-radius:12px}
-QListWidget#nav::item {padding:10px 9px}
-QListWidget#nav::item:hover {background:#302e44}
-QLabel#group {color:#bdaaff;font-weight:bold;padding-top:6px}
-QWidget:disabled {color:#827f93}
-QListWidget#feeds {background:#1c1e2e;border-radius:8px}
-QListWidget#feeds::indicator,QCheckBox::indicator {width:16px;height:16px}
-QListWidget#feeds::indicator:unchecked,QCheckBox::indicator:unchecked {border:1px solid #80949e;border-radius:4px;background:#1d292f}
-QListWidget#feeds::indicator:checked,QCheckBox::indicator:checked {border:3px solid #655779;border-radius:4px;background:#ffdda0;width:12px;height:12px}
-"""
+import taste_ui as paper
+
 def label(text,name=''):
     w=QLabel(text);w.setObjectName(name);w.setWordWrap(True);w.setTextFormat(Qt.PlainText)
     return w
@@ -62,25 +39,14 @@ class Preferences(QDialog):
         self.builtin=source_rules.catalog()
         self.values={};self.fields={};self.choices={}
         from PySide6.QtWidgets import QApplication
-        day=QApplication.instance().property('moonLight')
-        self.setStyleSheet(STYLE+('''
-        QDialog,QWidget {background:#f5f4f9;color:#2d273f}
-        QLabel#muted {color:#5b536e} QLabel#brand,QLabel#lead {color:#41345d}
-        QLabel#group {color:#584783} QLabel#error {color:#9b421f}
-        QLineEdit,QSpinBox,QTimeEdit,QComboBox,QPushButton {background:white;border-color:#ccc7df}
-        QPushButton:hover {background:#e1dcee}
-        QListWidget#nav {background:#e9e7f3}
-        QListWidget#feeds {background:white}
-        QListWidget#nav::item,QListWidget#feeds::item {color:#302945}
-        QListWidget#nav::item:hover,QListWidget#feeds::item:hover {background:#d6cce9}
-        QListWidget#nav::item:selected,QListWidget#feeds::item:selected {background:#594c75;color:#fff}
-        QListWidget#feeds::indicator:unchecked,QCheckBox::indicator:unchecked {background:white}
-        ''' if day else ''))
+        app=QApplication.instance()
+        if app.property('moonLight') is None:
+            app.setStyleSheet(paper.theme(True))
         self.setWindowTitle('月见 · 首次设置' if first else '月见 · 偏好设置')
         size=self.screen().availableGeometry()
-        self.resize(min(size.width()-40,918),min(size.height()-60,680))
+        self.resize(min(size.width()-40,960),min(size.height()-60,720))
         base=QVBoxLayout(self);base.setContentsMargins(20,20,20,20);base.setSpacing(14)
-        base.addWidget(label('月见   /   首次配置' if first else '月见   /   偏好设置','brand'))
+        base.addWidget(label('月见  ·  首次设置' if first else '月见  ·  偏好设置','mast'))
         mid=QHBoxLayout();mid.setSpacing(22);base.addLayout(mid,1)
         self.nav=QListWidget();self.nav.setObjectName('nav');self.nav.setFixedWidth(173)
         side=QVBoxLayout();side.setSpacing(10);mid.addLayout(side)
@@ -176,16 +142,16 @@ class Preferences(QDialog):
         self.fields['gloss_level'].setEnabled(self.values['gloss_enabled']())
         self.fields['gloss_enabled'].toggled.connect(self.fields['gloss_level'].setEnabled)
         self.form.addRow(label('字号与位置','group'))
-        self.spin('en_px','英文字号',12,48,22,' px')
-        self.spin('zh_px','中文字号',12,44,17,' px')
+        self.spin('en_px','英文字号',12,48,28,' px')
+        self.spin('zh_px','中文字号',12,44,18,' px')
         self.option('placement','显示位置',[0,1,2,3],['独立下方','画面内底部','画面内居中','画面内顶部'],0)
         self.spin('offset','画面内垂直偏移',-250,250,0,' px')
-        self.section('字幕配色','字幕配色','左侧为英文及短语，右侧为译文与释义。相邻短语交替使用 A、B 两组颜色。')
+        self.section('字幕配色','字幕配色','左侧为原文，右侧为译文与释义。默认色会随主题和字幕位置调整，自选色保持不变。相邻短语交替使用 A、B 两组颜色。')
         self.preview=Gloss()
         self.preview_zh=label('各国领导人同意加快会谈。')
         self.preview_zh.setAlignment(Qt.AlignCenter)
         sample=QWidget();sample.setObjectName('sample')
-        sample.setStyleSheet('QWidget#sample{background:#1b1c2a;border-radius:12px} QWidget#sample QWidget{background:transparent}')
+        self.swatch=sample
         preview_layout=QVBoxLayout(sample);preview_layout.setSpacing(4)
         preview_layout.addWidget(self.preview);preview_layout.addWidget(self.preview_zh)
         self.layout_page.addWidget(sample)
@@ -194,6 +160,13 @@ class Preferences(QDialog):
         for index,(k,(title,default)) in enumerate(COLORS.items()):
             self.cfg.setdefault(k,default)
             e=self.line(k);e.setMaxLength(7)
+            # Show the actual theme swatch while keeping the original auto-color
+            # sentinel in settings and in portable preference exports.
+            shown=paper.caption_ink({},k)
+            e.setProperty('themeDefault',e.text().lower()==default.lower())
+            if e.property('themeDefault'):e.setText(shown)
+            e.textEdited.connect(lambda _,e=e:e.setProperty('themeDefault',False))
+            self.values[k]=lambda e=e,default=default:default if e.property('themeDefault') else e.text().strip()
             b=button('选色',lambda e=e:self.pick_color(e));b.setAccessibleName(title+'选色')
             e.setAccessibleName(title);e.setMinimumWidth(92)
             def tint(text,b=b):
@@ -205,7 +178,7 @@ class Preferences(QDialog):
             caption=label(title);caption.setWordWrap(False)
             grid.addWidget(caption,index//2,col)
             grid.addWidget(e,index//2,col+1);grid.addWidget(b,index//2,col+2)
-        self.layout_page.addWidget(button('恢复默认字幕颜色',lambda:[self.fields[k].setText(v) for k,(_,v) in COLORS.items()]),0,Qt.AlignRight)
+        self.layout_page.addWidget(button('恢复默认字幕颜色',lambda:[self.set_swatch(k,v) for k,(_,v) in COLORS.items()]),0,Qt.AlignRight)
         self.fields['placement'].currentIndexChanged.connect(self.update_preview)
         for key in ('en_px','zh_px'):self.fields[key].valueChanged.connect(self.update_preview)
         self.update_preview()
@@ -246,20 +219,31 @@ class Preferences(QDialog):
                 if all(key in w.text().casefold() for key in keys):
                     scroll.ensureWidgetVisible(w,25,60);break
 
+    def set_swatch(self,key,value):
+        field=self.fields[key]
+        auto=value.lower()==COLORS[key][1].lower()
+        field.setProperty('themeDefault',auto)
+        field.setText(paper.caption_ink({},key) if auto else value)
+        self.update_preview()
+
     def pick_color(self,e):
         c=QColorDialog.getColor(QColor(e.text()),self,'选择字幕颜色')
-        if c.isValid():e.setText(c.name())
+        if c.isValid():
+            e.setProperty('themeDefault',False);e.setText(c.name());self.update_preview()
 
     def update_preview(self,*_):
         self.fields['offset'].setEnabled(self.values['placement']()!=0)
         style={k:self.values[k]() for k in COLORS}
         if not all(re.fullmatch('#[a-fA-F0-9]{6}',s) for s in style.values()):return
-        style.update(en_px=self.values['en_px'](),progressive=0)
+        overlay=self.values['placement']()
+        self.swatch.setStyleSheet('QWidget#sample{background:#1b1a18}' if overlay else '')
+        style.update(en_px=self.values['en_px'](),progressive=0,placement=overlay)
         en='The leaders agreed to speed up talks.'
         hints=[dict(start=i,end=j,text=' '.join(en.split()[i:j]),zh=z,level='四级')
                for i,j,z in [(1,2,'领导人'),(2,4,'同意'),(4,6,'加快')]]
         self.preview.present(en,en,hints,style)
-        self.preview_zh.setStyleSheet(f'font-size:{self.values["zh_px"]()}px;color:{style["zh_color"]};')
+        ink=paper.caption_ink(style,'zh_color',bool(overlay))
+        self.preview_zh.setStyleSheet(f'font-size:{self.values["zh_px"]()}px;color:{ink};')
 
     def apply_preset(self):
         keys=('target_minutes','tolerance_minutes','min_seconds','max_seconds','max_items','max_per_source','lookback_hours','history_days')
@@ -305,7 +289,8 @@ class Preferences(QDialog):
         if not apply:return
         for k in self.portable_fields:
             w=self.fields[k];v=prefs[k]
-            if k in self.choices:w.setCurrentIndex(self.choices[k].index(v))
+            if k in COLORS:self.set_swatch(k,v)
+            elif k in self.choices:w.setCurrentIndex(self.choices[k].index(v))
             elif isinstance(w,QSpinBox):w.setValue(v)
             elif isinstance(w,QCheckBox):w.setChecked(v)
             else:w.setText(v)
@@ -336,8 +321,8 @@ class Preferences(QDialog):
         self.nav.addItem(f'{self.nav.count()+1:02}   {name}' if self.first else name)
         scroll=QScrollArea();scroll.setWidgetResizable(True);self.stack.addWidget(scroll)
         w=QWidget();scroll.setWidget(w);layout=QVBoxLayout(w);layout.setContentsMargins(2,5,12,4);layout.setSpacing(14)
-        layout.addWidget(label(title,'lead'));layout.addWidget(label(desc,'muted'))
-        self.form=QFormLayout();self.form.setVerticalSpacing(10);self.form.setHorizontalSpacing(16)
+        layout.addWidget(label(title,'deck'));layout.addWidget(label(desc,'muted'))
+        self.form=QFormLayout();self.form.setVerticalSpacing(9);self.form.setHorizontalSpacing(16)
         self.form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
         layout.addLayout(self.form);self.layout_page=layout
         if name!='新闻来源':layout.setAlignment(Qt.AlignTop)

@@ -46,7 +46,7 @@ for name in ('ffmpeg.exe', 'ffprobe.exe', 'node.exe'):
 for file in (ROOT / 'app').glob('*.py'):
     compile(file.read_bytes(), file.name, 'exec')
     shutil.copy2(file, app / file.name)
-for name in ('moon.png', 'daily.ico'):
+for name in ('moon.png', 'daily.ico', 'taste-down.svg', 'taste-up.svg'):
     shutil.copy2(ROOT / 'app' / name, app / name)
 shutil.copy2(app / 'daily.ico', app / 'TsukiMoon30.ico')
 for original, name in lexfiles.items():

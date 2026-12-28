@@ -1,4 +1,5 @@
 import workspace_ui as ui
+import taste_ui as paper
 from watch_ui import dropdown
 from PySide6.QtWidgets import (QWidget,QHBoxLayout,QVBoxLayout,QTextBrowser,QPushButton,QLabel,QComboBox,QSplitter,QDialog,QFormLayout,QSpinBox,QDialogButtonBox,QListWidget,QListWidgetItem)
 from PySide6.QtCore import Qt,QTimer
@@ -21,16 +22,16 @@ class Reading(QWidget):
    b=QPushButton(txt);b.setObjectName('plain');b.clicked.connect(lambda _,f=fn:f());bar.addWidget(b)
   self.audio_btn=QPushButton('播放');self.audio_btn.setObjectName('primary');self.audio_btn.clicked.connect(self.toggle);bar.addWidget(self.audio_btn)
   desk.mp.playbackStateChanged.connect(lambda *_:self.audio_btn.setText('暂停' if desk.mp.isPlaying() else '播放'))
-  split=QSplitter();v.addWidget(split,1)
-  self.doc=QTextBrowser();self.doc.setOpenLinks(False);self.doc.setOpenExternalLinks(False);self.doc.anchorClicked.connect(self.listen)
+  split=paper.Columns();split.setHandleWidth(43);v.addWidget(split,1);v.setSpacing(18)
+  self.doc=QTextBrowser();self.doc.setObjectName('article');self.doc.setOpenLinks(False);self.doc.setOpenExternalLinks(False);self.doc.anchorClicked.connect(self.listen)
   ui.context_lookup(self.doc,self.lookup)
-  split.addWidget(self.doc);right=QWidget();r=QVBoxLayout(right);r.setContentsMargins(16,4,0,0);head=QLabel('语境词汇');head.setObjectName('title');r.addWidget(head)
-  self.terms=QListWidget();self.terms.setWordWrap(True);self.terms.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff);self.terms.itemClicked.connect(self.find);self.terms.itemActivated.connect(self.open_term);r.addWidget(self.terms)
+  split.addWidget(self.doc);right=QWidget();r=QVBoxLayout(right);r.setContentsMargins(0,0,0,0);head=QLabel('语境词汇');head.setObjectName('title');head.setStyleSheet('border-bottom:1px solid '+paper.palette()['ink']+';padding-bottom:8px');r.addWidget(head);self.term_head=head
+  self.terms=QListWidget();self.terms.setItemDelegate(paper.Vocabulary(self.terms));self.terms.setMouseTracking(True);self.terms.setWordWrap(True);self.terms.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff);self.terms.itemClicked.connect(self.find);self.terms.itemActivated.connect(self.open_term);r.addWidget(self.terms)
   self.follow=QCheckBox('同步滚动');self.follow.setChecked(desk.conf.value('reader/follow',True,type=bool));self.follow.toggled.connect(lambda x:desk.conf.setValue('reader/follow',x))
   self.doc.selectionChanged.connect(lambda:ui.lookup_label(self.desk))
   tools=QHBoxLayout();r.addLayout(tools);tools.addWidget(self.follow,1)
   tools.addWidget(dropdown(self,'学习',[('整句分析',lambda:__import__('sentence').show(self)),('听写当前句',self.dictate),('收藏当前句',desk.star),('校订译文',self.review)]))
-  split.addWidget(right);split.setSizes([940,335]);self.note=QLabel();self.note.setObjectName('dim');v.addWidget(self.note)
+  split.addWidget(right);split.setSizes([925,371]);self.note=QLabel();self.note.setObjectName('dim');v.addWidget(self.note)
  def enter(self):
   d=self.desk;self.articles.blockSignals(True);self.articles.clear()
   for a in d.items:self.articles.addItem(a['source']+'   ·   '+a['title'].split(' | ')[0])
@@ -56,21 +57,20 @@ class Reading(QWidget):
   if getattr(self,'term_source',None)!=(self.current,self.lexicon):
    self.term_source=(self.current,self.lexicon);self.terms.clear()
    for word,meaning in g.get('terms',{}).items():
-    item=QListWidgetItem(word+'\n'+str(meaning));item.setData(Qt.UserRole,word);self.terms.addItem(item)
-  html=['<p style="color:#ffdfa4">'+escape(a['source'])+'　 /　 '+d.d.name+'　 ·　 '+str(len(d.rows))+' 句</p><h2 style="color:#faf7ef">'+escape(a['title'].split(' | ')[0])+'</h2>']
-  if g.get('summary'):html.append('<p style="font-size:16px;color:#c6bfdc;line-height:150%">'+escape(str(g['summary']))+'</p>')
+    item=QListWidgetItem(word+'\n'+str(meaning));item.setToolTip(item.text());item.setData(Qt.UserRole,word);self.terms.addItem(item)
+  p=paper.palette();ink=p['ink'];red=p['red'];dim=p['dim']
+  self.term_head.setStyleSheet(f'border-bottom:1px solid {ink};padding-bottom:8px')
+  html=[f'<p style="color:{red};font-size:14px;font-weight:bold">'+escape(a['source'])+'　 /　 '+d.d.name+'　 ·　 '+str(len(d.rows))+' 句</p>',
+        f'<p style="margin:9px 0 13px;font-family:Times New Roman;font-size:37px;font-weight:bold;color:{ink}">'+escape(a['title'].split(' | ')[0])+'</p>']
+  if g.get('summary'):html.append(f'<p style="font-size:16px;color:{dim};line-height:155%">'+escape(str(g['summary']))+'</p>')
   mode=self.mode.currentIndex()
   for i,(t,e,en,zh) in enumerate(d.rows):
-   line=f'<p style="margin-top:22px;line-height:145%"><a name="r{i}" href="cue:{i}" style="color:#ebc98e;text-decoration:none;font-size:14px">{stamp(t)}</a>　'
-   if mode!=2:line+=f'<span style="font-family:Segoe UI;color:#f1eff7;font-size:{self.font}px">'+escape(en)+'</span>'
+   line=f'<p style="margin-top:19px;line-height:150%"><a name="r{i}" href="cue:{i}" style="color:{red};text-decoration:none;font-size:14px">{stamp(t)}</a>　'
+   if mode!=2:line+=f'<span style="font-family:Times New Roman;color:{ink};font-size:{self.font+3}px">'+escape(en)+'</span>'
    if mode==0:line+='<br>'
-   if mode!=1:line+=f'<span style="color:#c2c0d8;font-size:{self.font-2}px">'+escape(zh)+'</span>'
+   if mode!=1:line+=f'<span style="color:{dim};font-size:{self.font-2}px">'+escape(zh)+'</span>'
    html.append(line+'</p>')
   markup=''.join(html)
-  if ui.light():
-   for old,new in [('#ffdfa4','#714f12'),('#faf7ef','#261f37'),('#c6bfdc','#62567d'),('#ebc98e','#85550e'),('#f1eff7','#211d34'),('#c2c0d8','#584f70')]:
-    markup=markup.replace('color:'+old,'color:'+new)
-  self.doc.setStyleSheet('QTextBrowser{border:0;border-radius:12px;padding:12px 22px;selection-color:#fff;selection-background-color:#544c78;background:'+('#ffffff' if ui.light() else '#181a27')+'}')
   self.doc.setHtml(markup);self.note.setText('时间戳播放原句    ·    双击右侧词汇查义' if d.file(d.i).is_file() else '本地视频尚未缓存，支持离线阅读与词汇定位。')
   self.blocks=[];block=self.doc.document().firstBlock()
   while block.isValid():
@@ -88,7 +88,7 @@ class Reading(QWidget):
  def highlight(self,i):
   if i==self.marked or not 0<=i<len(getattr(self,'blocks',[])):return
   self.marked=i;sel=QTextEdit.ExtraSelection();sel.cursor=QTextCursor(self.blocks[i])
-  sel.format.setBackground(QColor('#ebe4f9' if ui.light() else '#39354b'));sel.format.setProperty(QTextFormat.FullWidthSelection,True);self.doc.setExtraSelections([sel])
+  sel.format.setBackground(paper.color('tint'));sel.format.setProperty(QTextFormat.FullWidthSelection,True);self.doc.setExtraSelections([sel])
   if self.follow.isChecked() and self.desk.mp.isPlaying() and not self.doc.textCursor().hasSelection():self.focus()
  def cards(self):return json.loads(self.desk.conf.value('reader/cards','{}'))
  def save_cards(self,cards):
@@ -140,25 +140,25 @@ class Reading(QWidget):
     self.doc.scrollToAnchor('r'+str(row));self.highlight(row)
   QTimer.singleShot(1,focus)
  def notebook(self):
-  dlg=QDialog(self.desk);dlg.setWindowTitle('月见 · 生词本');dlg.resize(840,535)
+  dlg=QDialog(self.desk);dlg.setWindowTitle('月见 · 生词本');dlg.resize(910,570)
   origin=[]
   v=QVBoxLayout(dlg);v.setContentsMargins(22,20,22,20);v.setSpacing(14)
   head=QHBoxLayout();v.addLayout(head);title=QLabel('生词本');title.setObjectName('sectionName');head.addWidget(title)
   stats=QLabel();stats.setObjectName('dim');head.addWidget(stats);head.addStretch()
   query=QLineEdit();query.setClearButtonEnabled(True);query.setPlaceholderText('筛选单词或释义');head.addWidget(query)
   due=QCheckBox('仅待复习');head.addWidget(due)
-  body=QHBoxLayout();v.addLayout(body,1);items=QListWidget();items.setMaximumWidth(255);body.addWidget(items)
+  body=QHBoxLayout();v.addLayout(body,1);items=QListWidget();items.setMaximumWidth(259);items.setObjectName('wordIndex');items.setSpacing(0);body.addWidget(items)
   panel=QWidget();panel.setObjectName('sheet');body.addWidget(panel,1);col=QVBoxLayout(panel);col.setContentsMargins(22,16,22,16)
   def line(name,layout=col):
    w=QLabel();w.setWordWrap(True);w.setTextFormat(Qt.PlainText);w.setTextInteractionFlags(Qt.TextSelectableByMouse);w.setObjectName(name);layout.addWidget(w);return w
-  tag=line('dim')
+  tag=line('byline')
   scroll=QScrollArea();scroll.setWidgetResizable(True);scroll.setObjectName('reviewScroll')
   scroll.setStyleSheet('QScrollArea#reviewScroll{border:0;background:transparent} QScrollArea#reviewScroll QWidget{background:transparent}')
   content=QWidget();scroll.setWidget(content);col.addWidget(scroll,1)
   middle=QVBoxLayout(content);middle.setContentsMargins(0,12,10,12);middle.setSpacing(10)
   middle.addStretch()
   term=line('big',middle);meaning=line('lead',middle);meaning.setStyleSheet('font-size:17px')
-  example=line('example',middle);example.setStyleSheet('font-size:16px');example.setTextFormat(Qt.RichText)
+  example=line('example',middle);example.setStyleSheet("font:20px 'Times New Roman'");example.setTextFormat(Qt.RichText)
   info=line('dim',middle);info.setStyleSheet('font-size:14px')
   middle.addStretch()
   actions=QHBoxLayout();col.addLayout(actions)
@@ -168,7 +168,8 @@ class Reading(QWidget):
   def refresh():
    t=word();c=self.cards().get(t,{})
    empty='没有匹配的词条' if query.text() else '今日复习已完成' if due.isChecked() else '生词本为空'
-   term.setText(t or empty)
+   term.setObjectName('big' if t else 'emptyTitle');term.style().unpolish(term);term.style().polish(term)
+   term.setText(t or empty);tag.setVisible(bool(t))
    tag.setText('复习阶段 %d    ·    复习日期 %s'%(c.get('level',0),c.get('due','')) if t else '')
    meaning.setText(c.get('zh',''));meaning.hide()
    text=c.get('sentence','')
@@ -179,7 +180,7 @@ class Reading(QWidget):
     spans=list(re.finditer(r'(?<!\w)'+re.escape(t)+r'(?!\w)',text,re.I))
     match=next((m for m in spans if m.start()<=spot<m.end()),spans[0] if spans else None)
     if match:
-     color='#126658' if ui.light() else '#84dcca'
+     color=paper.palette()['red']
      example.setText(escape(text[:match.start()])+f'<b style="color:{color}">'+escape(match[0])+'</b>'+escape(text[match.end():]))
     else:example.setText(escape(text))
    else:example.setText('' if t else '请调整筛选条件。' if query.text() else '' if due.isChecked() else '在字幕或精读中查词后，可将词语加入生词本。')
@@ -198,7 +199,7 @@ class Reading(QWidget):
     if due.isChecked() and c.get('due','')>today:continue
     if q not in (t+' '+c.get('zh','')).casefold():continue
     if current==t:pick=items.count()
-    row=QListWidgetItem(t);row.setData(Qt.UserRole,t);items.addItem(row)
+    row=QListWidgetItem(t);row.setFont(paper.face(20,True));row.setData(Qt.UserRole,t);items.addItem(row)
    items.setCurrentRow(pick);items.blockSignals(False);refresh()
   def rate(change):
    t=word();cards=self.cards()
@@ -256,7 +257,7 @@ class Reading(QWidget):
   d=self.desk
   if not d.rows:return
   if d.proc and d.proc.poll() is None:return self.note.setText('正在处理新闻，请稍后校订。')
-  dlg=QDialog(self);dlg.setWindowTitle('译文校订');dlg.resize(740,550);layout=QVBoxLayout(dlg)
+  dlg=QDialog(self);dlg.setWindowTitle('译文校订');dlg.resize(740,550);layout=QVBoxLayout(dlg);layout.addWidget(paper.heading('译文校订'))
   items=QListWidget();items.setWordWrap(True);layout.addWidget(items)
   def reload():
    info=contextual.suggestions(d.d,d.v);items.clear()
@@ -319,7 +320,7 @@ class Reading(QWidget):
   if d.i>=0 and d.file(d.i).is_file():d.toggle()
   else:self.note.setText('当前视频未缓存，请在离线库下载后播放。')
 def style_dialog(d,cfg,store):
- dlg=QDialog(d);dlg.setWindowTitle('字幕样式');dlg.setMinimumWidth(324);l=QFormLayout(dlg);l.setSpacing(14)
+ dlg=QDialog(d);dlg.setWindowTitle('字幕样式');dlg.setMinimumWidth(324);l=QFormLayout(dlg);l.setSpacing(10);l.addRow(paper.heading('字幕样式','mast'))
  import gloss_view
  initial=dict(d.style_values);fields={}
  enabled=QCheckBox('彩色标注单词和短语，并显示语境释义');enabled.setChecked(initial.get('gloss_enabled',True));l.addRow('词义标注',enabled)
