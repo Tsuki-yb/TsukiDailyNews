@@ -15,7 +15,7 @@ def read(p):
     except (OSError,ValueError):return {}
 
 def diagnostics(cfg,verify=False):
-    lines=['月见   /   TsukiDailyNews  4.5.0','']
+    lines=['月见   /   TsukiDailyNews  4.5.1','']
     for key,name in zip(rt.store.ROOTS,['热缓存','冷缓存','新闻库','工作目录']):
         try:
             online=rt.store.online(cfg,key)

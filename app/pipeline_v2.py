@@ -97,6 +97,57 @@ def gloss_only(day,ids):
   if annotate(records[v],read(d/(v+'.json'))):finished+=1
  return 0 if finished==len(set(ids)) else 2
 
+TRANSLATE_PROMPT=(
+ '专业新闻字幕译审。结合标题与前后文，逐条翻译target为简体中文，禁止空值，禁止合并，不完整片段也要单独翻译。'
+ 'reference为本篇词义提示，按英文核验，禁止将摘要或推测写入译文。previous_zh、before、after仅供衔接，不翻译这些参考内容。'
+ '注意否定范围、情态强度、百分比与百分点、百万与十亿、dozen与自然数的换算。先核对人名、机构、金额、数量级、时间、否定、引述归属和不确定性，再输出。'
+ '不得补写事实或重复相邻句，保留语义分段，数字用阿拉伯数字。只返回与target完全同键的扁平JSON，值为中文译文。'
+)
+
+def translation_values(reply,target):
+ if not isinstance(reply,dict):return {}
+ if isinstance(reply.get('target'),dict):reply=reply['target']
+ # An offset sequence can overlap the requested IDs without matching their text.
+ if target.keys()-reply.keys() and any(str(key).isdecimal() for key in reply.keys()-target.keys()):
+  return {}
+ return {key:reply[key] for key in target if isinstance(reply.get(key),str) and reply[key].strip()}
+
+def translate_batch(article,start,batch,path,context):
+ video=article['v']
+ try:cached=read(path)
+ except FileNotFoundError:cached=None
+ except ValueError:
+  log(video,start,'invalid translation cache')
+  cached=None
+ translated=translation_values(cached,batch)
+ for attempt in range(4):
+  pending={key:text for key,text in batch.items() if key not in translated}
+  if not pending:break
+  if attempt or translated:
+   tp.update('补译字幕',f'本批还需翻译 {len(pending)} 句',title=article['title'])
+  # On repair, omit the neighboring cues that may have been echoed by the model.
+  payload=dict(context) if not attempt and not translated else dict(title=article['title'],reference=context['reference'])
+  payload['target']=pending
+  try:
+   reply=ask(TRANSLATE_PROMPT,payload)
+  except ValueError:
+   log(video,start,'invalid translation response')
+   reply=None
+  except requests.RequestException as exc:
+   status=getattr(exc.response,'status_code',None)
+   if attempt==3 or (status and 400<=status<500 and status!=408):raise
+   tp.delay(3)
+   continue
+  translated.update(translation_values(reply,pending))
+  if len(translated)==len(batch):break
+  log(video,start,'missing translations',len(batch)-len(translated))
+  if attempt<3:tp.delay(3)
+ if len(translated)!=len(batch):
+  raise tp.SubtitleTranslationError(start+1,start+len(batch),len(batch)-len(translated))
+ ordered={key:translated[key] for key in batch}
+ if cached!=ordered:save(path,ordered)
+ return ordered
+
 def process(a):
  v=a['v']
  if not re.fullmatch('[A-Za-z0-9_-]{11}',v):raise ValueError('invalid ID')
@@ -124,28 +175,13 @@ def process(a):
  g['preferred_terms']={k:v for k,v in terms.items() if k.casefold() in story}
  zh={}
  for i in range(0,len(lines),20):
-  p=w/f'{v}-phrase3-{i}.zh.json';batch={k:t for k,t in en.items() if i<=int(k)<i+20}
+  batch={str(index):en[str(index)] for index in range(i,min(i+20,len(lines)))}
   signature=contextual.hashlib.sha256(json.dumps([batch,g['preferred_terms']],sort_keys=True).encode()).hexdigest()[:12]
   p=w/f'{v}-phrase4-{signature}-{i}.zh.json'
   tp.update('翻译字幕',a['source'],i,len(lines),'句',a['title'])
-  for attempt in range(4):
-   try:
-    z=read(p) if p.exists() else ask('专业新闻字幕译审。结合标题与前后文，逐条翻译target为简体中文，禁止空值，禁止合并，不完整片段也要单独翻译。reference为本篇词义提示，按英文核验，禁止将摘要或推测写入译文。previous_zh仅供衔接，不重复已译内容。注意否定范围、情态强度、百分比与百分点、百万与十亿、dozen与自然数的换算。先核对人名、机构、金额、数量级、时间、否定、引述归属和不确定性，再输出。不得补写事实或重复相邻句，保留语义分段，数字用阿拉伯数字。返回与target完全同键的扁平JSON，值为中文译文。',dict(title=a['title'],reference=g,previous_zh=list(zh.values())[-4:],before=list(en.values())[max(0,i-4):i],target=batch,after=list(en.values())[i+20:i+24]))
-    if isinstance(z.get('target'),dict):z=z['target']
-    if z.keys()!=batch.keys():log(v,i,'mismatch',len(z),list(z)[:2],list(z)[-2:])
-    if z.keys()!=batch.keys():raise ValueError('keys')
-    missing={k:batch[k] for k,t in z.items() if not isinstance(t,str) or not t.strip()}
-    if missing:
-     log(v,'repair',list(missing))
-     fixed=ask('Translate each fragment to Chinese independently. Never merge. Every value must be a nonempty Chinese string. Return flat JSON with identical keys.',missing)
-     for k in missing:z[k]=fixed[k]
-    if not all(isinstance(t,str) and t.strip() for t in z.values()):raise ValueError('empty')
-    save(p,z);zh.update(z);break
-   except Exception as ex:
-    tp.failure(ex)
-    log(v,i,type(ex).__name__)
-    if attempt==3 or isinstance(ex,RuntimeError):raise
-    tp.delay(3)
+  context=dict(title=a['title'],reference=g,previous_zh=list(zh.values())[-4:],
+               before=list(en.values())[max(0,i-4):i],after=list(en.values())[i+20:i+24])
+  zh.update(translate_batch(a,i,batch,p,context))
  tp.update('翻译字幕',a['source'],len(lines),len(lines),'句',a['title'])
  for j,l in enumerate(lines):l.append(zh[str(j)])
  try:

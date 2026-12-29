@@ -27,7 +27,7 @@ def palette():
 
 
 def window_title():
-    return '月见 · Taste    4.5.0' if light() else '月见 · Taste 夜刊    4.5.0'
+    return '月见 · Taste    4.5.1' if light() else '月见 · Taste 夜刊    4.5.1'
 
 
 def color(name):

@@ -9,6 +9,10 @@ _state=None
 class Stop(BaseException):
     def __init__(self,code):self.code=code
 
+class SubtitleTranslationError(ValueError):
+    def __init__(self,start,end,missing):
+        super().__init__(f'第 {start} 至 {end} 句字幕仍有 {missing} 条译文缺失或编号不符。已保留完成的批次，可稍后重试。')
+
 def ensure():
     with ledger.db() as c:
         c.execute("CREATE TABLE IF NOT EXISTS job_progress(id INTEGER PRIMARY KEY,snapshot TEXT,command TEXT DEFAULT '')")
@@ -78,7 +82,8 @@ def failure(exc):
     status=getattr(getattr(exc,'response',None),'status_code',0)
     hint={401:'翻译凭据无效，请检查密钥。',402:'翻译服务余额不足。',403:'请求被拒绝，请检查服务权限。',429:'请求频率受限，请稍后重试。'}.get(status)
     if not hint:
-        if '请求上限' in str(exc):hint='已达到当日模型请求上限。'
+        if isinstance(exc,SubtitleTranslationError):hint=str(exc)
+        elif '请求上限' in str(exc):hint='已达到当日模型请求上限。'
         elif isinstance(exc,PermissionError):hint='存储目录无写入权限。'
         elif getattr(exc,'errno',0)==28:hint='磁盘空间不足。'
         elif 'Timeout' in type(exc).__name__ or 'Connection' in type(exc).__name__:hint='网络连接失败或超时。'

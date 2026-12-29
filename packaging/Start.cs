@@ -5,7 +5,7 @@ using System.Windows.Forms;
 using System.Reflection;
 [assembly: AssemblyTitle("月见 · TsukiDailyNews")]
 [assembly: AssemblyProduct("TsukiDailyNews")]
-[assembly: AssemblyVersion("4.5.0.0")]
+[assembly: AssemblyVersion("4.5.1.0")]
 class Start {
  [STAThread] static int Main(string[] args) {
   try {

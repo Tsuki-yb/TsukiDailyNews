@@ -1,4 +1,4 @@
-# Direct dependencies in the Windows 4.4.0 build
+# Direct dependencies in the Windows x64 build
 PySide6==6.11.2
 pywin32==311
 requests==2.34.2
